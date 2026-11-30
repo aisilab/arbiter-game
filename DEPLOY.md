@@ -304,12 +304,15 @@ docker compose down                        # stop; the logs in the arbiter-data 
 
 The event server runs [compose.shipyard.yml](compose.shipyard.yml). The shipyard `services-stack.yml` includes it, so its path there must be `.../compose.shipyard.yml` (the file sits at the repository root). The service is `imadacup`, with the data volume `imadacup-data`, and Traefik serves the game and the admin page on two hostnames. Its `env_file` is the `.env` at the repository root. Three models (GLM-5.3-Flash, DeepSeek, then the self-hosted one) come from [ops/endpoints.shipyard.json](ops/endpoints.shipyard.json).
 
-To update the server:
+To update the server, run `git pull` in this checkout, then rebuild and restart the `imadacup` service from the shipyard stack folder:
 
 ```sh
-git pull
-docker compose -f compose.shipyard.yml up --build -d   # or rebuild the service from the shipyard stack
+docker compose -f services-stack.yml up -d --build imadacup   # or the stack's usual rebuild command
 ```
+
+Do not run `docker compose -f compose.shipyard.yml` on its own. That makes a separate Compose project named after the checkout folder, which starts a second `imadacup` container (a port and Traefik clash) with a new, empty `<folder>_imadacup-data` volume.
+
+Because the stack includes the file, the volume name comes from the stack's project, so moving the file to the repository root does not change the data volume; only the include path changes. The `.env` that `env_file` reads is the same root `.env` as before (the old path `../../.env` from `demos/override/` pointed to it).
 
 Admin text edits are written to `content/` in this checkout. Commit and push them before you pull.
 
