@@ -8,6 +8,9 @@ import { test } from 'node:test';
 import { replayKey } from '../server/replay.mjs';
 import { startServer } from '../server/index.mjs';
 import { parseArgs, runBenchmark } from '../player/run.mjs';
+import { createClient } from '../player/client.mjs';
+import { createEnv } from '../player/env.mjs';
+import { usesNames } from '../player/briefing.mjs';
 
 const lines = (file) =>
   readFileSync(file, 'utf8')
@@ -248,4 +251,51 @@ test('out_path_with_spaces_and_tool_results_present', async (t) => {
   const [r] = await runBenchmark({ ...parseArgs(['--model', 'scripted', '--case', 'banana-mystery']), url: server.url, out }, deps);
   const rec = lines(r.recordFile);
   assert.ok(rec.filter((x) => x.t === 'tool_result' && x.name === 'ask').length >= 2);
+});
+
+const wordIn = (word, text) => new RegExp(`(?<![\\w-])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(text);
+
+test('briefing_never_names_hidden_parts', async (t) => {
+  const { server, dataDir } = await withServer(t);
+  const ids = (await (await fetch(`${server.url}/api/cases`)).json()).cases.map((c) => c.id);
+  assert.ok(ids.length >= 2);
+  for (const caseId of ids) {
+    for (let game = 0; game < 6; game++) {
+      const client = createClient({ baseUrl: server.url });
+      await client.open();
+      const env = createEnv({ client, player: 'scripted' });
+      const briefing = await env.start(caseId);
+      const view = client.view;
+      const where = `${caseId} game ${game}`;
+      const cast = lines(join(dataDir, 'test', 'sessions', `${view.session.id}.jsonl`))[0].cast;
+      assert.ok(cast && Object.keys(cast).length > 0, `${where}: no cast in the log`);
+      const parts = [...new Set(Object.values(cast))];
+      const byName = usesNames(view);
+      const briefingLines = briefing.split('\n')
+      // A character's own briefing line never names its part.
+      for (const c of view.characters) {
+        const part = cast[c.id];
+        assert.ok(part, `${where}: no part dealt to ${c.id}`);
+        const own = briefingLines.filter((l) => l.startsWith(byName ? `- ${c.name}` : `- ${c.id}:`));
+        assert.ok(own.length >= 1, `${where}: no briefing line for ${c.id}`);
+        for (const l of own) assert.ok(!wordIn(part, l), `${where}: ${c.id} line names its part ${part}: ${l}`);
+      }
+
+      // The cast object is nowhere in the briefing or the tool specs; no hidden part id (5+ letters, not a public role id) is in the tool specs.
+      const tools = JSON.stringify(env.tools());
+      assert.ok(!tools.includes(JSON.stringify(cast)) && !briefing.includes(JSON.stringify(cast)), `${where}: cast object leaked`);
+      const publicRoles = new Set((view.roles || []).map((r) => r.id.toLowerCase()));
+      for (const p of parts.filter((x) => x.length >= 5 && !publicRoles.has(x.toLowerCase()))) {
+        assert.ok(!wordIn(p, tools), `${where}: tool specs name hidden part ${p}`);
+      }
+
+      // The view the client holds.
+      assert.equal(view.session.cast, undefined, `${where}: session.cast in view`);
+      assert.equal(view.session.talkSeed, undefined, `${where}: session.talkSeed in view`);
+      assert.equal(view.debrief, null, `${where}: debrief in an open game`);
+      for (const c of view.characters) {
+        for (const p of parts) assert.ok(!c.role || !wordIn(p, c.role), `${where}: ${c.id} role "${c.role}" names part ${p}`);
+      }
+    }
+  }
 });
