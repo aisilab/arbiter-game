@@ -28,7 +28,7 @@ npm test
 npm run build
 ```
 
-For browser verification, use the commands in [README.md](README.md#validate). These checks use a separate rehearsal server and do not require the live model key.
+For browser verification, use the commands in [docs/reference.md](docs/reference.md#validate). These checks use a separate rehearsal server and do not require the live model key.
 
 ## 2. Create the Render web service
 
@@ -51,7 +51,7 @@ Choose a paid web service if you need persistent investigation logs: Render's pe
 
 The Docker image does not carry the whole 200-player backend yet:
 
-- `ops/` is not copied into the image. For [several endpoints with failover](README.md#llm-fallback), mount your endpoints file into the container and point `ARBITER_ENDPOINTS` at it. Single-endpoint mode works as is.
+- `ops/` is not copied into the image. For [several endpoints with failover](docs/reference.md#llm-fallback), mount your endpoints file into the container and point `ARBITER_ENDPOINTS` at it. Single-endpoint mode works as is.
 - `scripts/` is not copied into the image. Run the preflight check from a checkout.
 - The admin listener binds 127.0.0.1 inside the container, so it cannot be reached from outside. `GET /api/health` returns `{"ok":true}` and also works as the health check path.
 
@@ -123,7 +123,7 @@ Deploy updates between players. Push the new source and assets to the configured
 
 Record the Git commit associated with a working release. To roll back, redeploy that known-good commit using the hosting platform. Recheck the environment settings and disk attachment, then repeat the smoke test. Rolling back the application does not restore an unfinished session or revert its log files.
 
-Logs are stored as `/app/data/live/sessions/<session-id>.jsonl`, where `live` is the value of `ARBITER_ENV` (see [Running several events](#running-several-events), and the README's research records for the record fields). **Export session** downloads the current session only; older sessions remain on disk after reset. Copy older logs through the host's supported file-access or backup tools. Keep backups before deleting a service or disk. Logs contain submitted questions, answers, and verdicts.
+Logs are stored as `/app/data/live/sessions/<session-id>.jsonl`, where `live` is the value of `ARBITER_ENV` (see [Running several events](#running-several-events), and [research records](docs/reference.md#research-records) for the record fields). **Export session** downloads the current session only; older sessions remain on disk after reset. Copy older logs through the host's supported file-access or backup tools. Keep backups before deleting a service or disk. Logs contain submitted questions, answers, and verdicts.
 
 Restarting the service preserves files on the mounted disk. Games resume from their logs; players must sign in again unless `ARBITER_SECRET` is set.
 
@@ -370,7 +370,7 @@ ARBITER_TRUST_PROXY=1
 For the model, choose one:
 
 - **One endpoint:** set `ARBITER_LLM_BASE_URL`, `ARBITER_LLM_API_KEY` and `ARBITER_LLM_MODEL`, as in [section 3](#3-configure-environment-variables).
-- **Failover across several endpoints:** copy `ops/endpoints.example.json` to `ops/endpoints.json` and replace the example URLs and models. Then set `ARBITER_ENDPOINTS=ops/endpoints.json` and one `ARBITER_ENDPOINT_<X>_KEY` for each `keyEnv` in the file. The file holds no keys. When `ARBITER_ENDPOINTS` is set, the single-endpoint variables are ignored. See [LLM fallback](README.md#llm-fallback).
+- **Failover across several endpoints:** copy `ops/endpoints.example.json` to `ops/endpoints.json` and replace the example URLs and models. Then set `ARBITER_ENDPOINTS=ops/endpoints.json` and one `ARBITER_ENDPOINT_<X>_KEY` for each `keyEnv` in the file. The file holds no keys. When `ARBITER_ENDPOINTS` is set, the single-endpoint variables are ignored. See [LLM fallback](docs/reference.md#llm-fallback).
 
 ### 3. Prepare the machine
 
@@ -401,7 +401,7 @@ From a machine outside, `curl --fail https://<your-host>/api/health` must return
 
 ### 6. Run the event
 
-The admin page is `http://127.0.0.1:3002/admin`; sign in with the admin password. From another machine, open an SSH tunnel first with `ssh -L 3002:127.0.0.1:3002 user@mac`. Never expose the admin port through the Cloudflare Tunnel. The page is the command centre, with a failover banner and a big-screen link: players, tiles, message log, funnel and rounds (see [README](README.md#the-command-centre)). Prometheus scrapes `/metrics` on the same port with the password ([ops/prometheus.yml](ops/prometheus.yml)).
+The admin page is `http://127.0.0.1:3002/admin`; sign in with the admin password. From another machine, open an SSH tunnel first with `ssh -L 3002:127.0.0.1:3002 user@mac`. Never expose the admin port through the Cloudflare Tunnel. The page is the command centre, with a failover banner and a big-screen link: players, tiles, message log, funnel and rounds (see [the reference](docs/reference.md#the-command-centre)). Prometheus scrapes `/metrics` on the same port with the password ([ops/prometheus.yml](ops/prometheus.yml)).
 
 Everyone who edits text uses the same admin page and the same password. Open `http://127.0.0.1:3002/admin`, sign in once, then open the editor from the page. The admin port is never on the public (player) tunnel. Reach it either over the same SSH forward as the operator (`ssh -L 3002:127.0.0.1:3002 user@mac`), or over Tailscale, or over a separate hostname that an identity policy protects (for example Cloudflare Access requiring a login) and that points at `http://127.0.0.1:3002`. In the last case set `ARBITER_ADMIN_HOSTS=<that hostname>` so the listener accepts the `Host` header. There are no maker tokens any more. See [README](README.md#editing-text-from-the-admin-page).
 
@@ -423,4 +423,4 @@ After:
 3. Review incidents in `system.jsonl`.
 4. Rotate the keys.
 
-For case details and research-event fields, see [README.md](README.md).
+For case details and research-event fields, see [docs/reference.md](docs/reference.md).
