@@ -37,7 +37,7 @@ test('login_cookie', async t => {
   const { r } = await a.login();
   assert.equal(r.status, 204);
   const sc = r.headers.get('set-cookie');
-  assert.match(sc, /^override_admin=[^;]+; HttpOnly; SameSite=Strict; Path=\/; Max-Age=43200$/);
+  assert.match(sc, /^arbiter_admin=[^;]+; HttpOnly; SameSite=Strict; Path=\/; Max-Age=43200$/);
 });
 
 test('login_wrong', async t => {
@@ -96,8 +96,8 @@ test('csrf', async t => {
 test('player_token_rejected', async t => {
   const a = await boot(); t.after(a.close);
   const forged = signToken(SECRET, Date.now() + 60_000);
-  assert.equal((await a.call('/admin/session', { headers: { cookie: `override_admin=${forged}` } })).status, 401);
-  assert.equal((await a.call('/admin/session', { headers: { cookie: 'override_admin=garbage' } })).status, 401);
+  assert.equal((await a.call('/admin/session', { headers: { cookie: `arbiter_admin=${forged}` } })).status, 401);
+  assert.equal((await a.call('/admin/session', { headers: { cookie: 'arbiter_admin=garbage' } })).status, 401);
 });
 
 test('password_change', async t => {
@@ -113,7 +113,7 @@ test('logout', async t => {
   const { cookie } = await a.login();
   const r = await a.call('/admin/logout', { method: 'POST', body: {}, headers: { cookie } });
   assert.equal(r.status, 204);
-  assert.match(r.headers.get('set-cookie'), /^override_admin=; .*Max-Age=0/);
+  assert.match(r.headers.get('set-cookie'), /^arbiter_admin=; .*Max-Age=0/);
 });
 
 test('by_admin', async t => {
@@ -143,11 +143,11 @@ test('token_helpers: purpose separates MACs', () => {
 });
 
 test('adminSecret', () => {
-  assert.deepEqual(adminSecret({ OVERRIDE_ADMIN_PASSWORD: 'pw' }), { password: 'pw', warnings: [] });
-  assert.deepEqual(adminSecret({ OVERRIDE_ADMIN_TOKEN: 't' }), { password: 't', warnings: ['OVERRIDE_ADMIN_TOKEN is deprecated; use OVERRIDE_ADMIN_PASSWORD.'] });
+  assert.deepEqual(adminSecret({ ARBITER_ADMIN_PASSWORD: 'pw' }), { password: 'pw', warnings: [] });
+  assert.deepEqual(adminSecret({ ARBITER_ADMIN_TOKEN: 't' }), { password: 't', warnings: ['ARBITER_ADMIN_TOKEN is deprecated; use ARBITER_ADMIN_PASSWORD.'] });
   assert.deepEqual(adminSecret({}), { password: null, warnings: [] });
-  assert.throws(() => adminSecret({ OVERRIDE_ADMIN_PASSWORD: 'a', OVERRIDE_ADMIN_TOKEN: 'b' }), { message: 'OVERRIDE_ADMIN_PASSWORD and OVERRIDE_ADMIN_TOKEN differ; set only OVERRIDE_ADMIN_PASSWORD.' });
-  assert.deepEqual(adminSecret({ OVERRIDE_ADMIN_PASSWORD: 'pw', OVERRIDE_MAKER_TOKENS: 'a:b' }).warnings, ['OVERRIDE_MAKER_TOKENS is ignored: one admin password opens the admin panel.']);
+  assert.throws(() => adminSecret({ ARBITER_ADMIN_PASSWORD: 'a', ARBITER_ADMIN_TOKEN: 'b' }), { message: 'ARBITER_ADMIN_PASSWORD and ARBITER_ADMIN_TOKEN differ; set only ARBITER_ADMIN_PASSWORD.' });
+  assert.deepEqual(adminSecret({ ARBITER_ADMIN_PASSWORD: 'pw', ARBITER_MAKER_TOKENS: 'a:b' }).warnings, ['ARBITER_MAKER_TOKENS is ignored: one admin password opens the admin panel.']);
 });
 
 test('api_text_public', async t => {
@@ -233,7 +233,7 @@ test('throttle_ignores_header_untrusted', async t => {
 
 test('admin_trust_is_separate', () => {
   assert.equal(adminTrustProxy({}), false);
-  assert.equal(adminTrustProxy({ OVERRIDE_TRUST_PROXY: '1' }), false);
-  assert.equal(adminTrustProxy({ OVERRIDE_ADMIN_TRUST_PROXY: '1' }), true);
-  assert.equal(adminTrustProxy({ OVERRIDE_ADMIN_TRUST_PROXY: 'TRUE' }), true);
+  assert.equal(adminTrustProxy({ ARBITER_TRUST_PROXY: '1' }), false);
+  assert.equal(adminTrustProxy({ ARBITER_ADMIN_TRUST_PROXY: '1' }), true);
+  assert.equal(adminTrustProxy({ ARBITER_ADMIN_TRUST_PROXY: 'TRUE' }), true);
 });

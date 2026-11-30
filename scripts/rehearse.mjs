@@ -5,6 +5,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { runDemo } from './admin-demo.mjs';
+import { withLegacyEnv } from '../server/env.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const percentile = (values, p) => {
@@ -15,9 +16,10 @@ export const percentile = (values, p) => {
 const summary = (ms) => ({ n: ms.length, p50: percentile(ms, 0.5), p95: percentile(ms, 0.95), max: Math.round(Math.max(0, ...ms)) });
 
 // The environment that points the server at real LLM endpoints, or null when none is configured.
-export function realLlmEnv(env = process.env) {
-  const picked = Object.fromEntries(Object.entries(env).filter(([k]) => /^OVERRIDE_(LLM_|ENDPOINTS?$|ENDPOINT_)/.test(k)));
-  return picked.OVERRIDE_ENDPOINTS || picked.OVERRIDE_LLM_BASE_URL ? picked : null;
+export function realLlmEnv(rawEnv = process.env) {
+  const env = withLegacyEnv(rawEnv).env;
+  const picked = Object.fromEntries(Object.entries(env).filter(([k]) => /^ARBITER_(LLM_|ENDPOINTS?$|ENDPOINT_)/.test(k)));
+  return picked.ARBITER_ENDPOINTS || picked.ARBITER_LLM_BASE_URL ? picked : null;
 }
 
 // Pure verdict over collected numbers, so the thresholds are testable without a run.
@@ -40,7 +42,7 @@ export function judge(r, t) {
 export async function rehearse({ players = 25, seconds = 600, rampMs = 30_000, thinkMs = [2000, 8000], probeMs = 2000, burst = true, real = false, port = 0, adminPort = 0, thresholds = {}, log = console.log } = {}) {
   const t = { adminP95: 300, lagP95: 1000, loopP99: 100, tickGapMax: 3000, ...thresholds };
   const llmEnv = real ? realLlmEnv() : null;
-  if (real && !llmEnv) throw new Error('--real needs OVERRIDE_ENDPOINTS or OVERRIDE_LLM_BASE_URL in the environment (try node --env-file=.env).');
+  if (real && !llmEnv) throw new Error('--real needs ARBITER_ENDPOINTS or ARBITER_LLM_BASE_URL in the environment (try node --env-file=.env).');
   const token = 'rehearse-admin';
   const playerMs = new Map();
   const statusCounts = {};

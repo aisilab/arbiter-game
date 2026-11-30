@@ -8,6 +8,9 @@ import { startServer } from '../server/index.mjs';
 import { ROLE_IDS } from '../server/roles.mjs';
 import { cases } from '../server/cases/index.mjs';
 import { startMockLlm } from './mock-llm.mjs';
+import { withLegacyEnv } from '../server/env.mjs';
+
+const settings = withLegacyEnv(process.env).env;
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const BURST_MS = 30_000;
@@ -27,11 +30,11 @@ export const pickRoles = (view) => {
   return Object.fromEntries((view?.characters ?? []).map((c) => [c.id, picks[c.id]]));
 };
 
-// `llmEnv` replaces the two mock endpoints with real ones (OVERRIDE_ENDPOINTS or OVERRIDE_LLM_* variables).
+// `llmEnv` replaces the two mock endpoints with real ones (ARBITER_ENDPOINTS or ARBITER_LLM_* variables).
 // `onCall(route, status, ms)` and `onFinish(index)` let a caller time player requests and count finished games.
 export async function runDemo({ players = 60, rampMs = 60_000, thinkMs: thinkRaw = [4000, 20_000], burstEvery = 120, port = 3001, adminPort = 3002, token = 'demo', seconds = 0, publicDir, llmEnv = null, onCall = () => {}, onFinish = () => {} } = {}) {
   const thinkMs = Array.isArray(thinkRaw) && thinkRaw.length === 2 && thinkRaw.every(Number.isFinite) ? thinkRaw : [4000, 20_000];
-  const dir = mkdtempSync(join(tmpdir(), 'override-demo-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-demo-'));
   const timers = new Set();
   const ctl = new AbortController();
   const mocks = {};
@@ -64,13 +67,13 @@ export async function runDemo({ players = 60, rampMs = 60_000, thinkMs: thinkRaw
     if (!llm) {
       for (const l of ['a', 'b']) mocks[l] = await startMockLlm({ mode: 'ok', delayMs: [300, 2500] });
       const endpoints = join(dir, 'endpoints.json');
-      writeFileSync(endpoints, JSON.stringify(['a', 'b'].map((l) => ({ name: l, baseUrl: mocks[l].url, model: `mock-${l}`, keyEnv: `OVERRIDE_ENDPOINT_${l.toUpperCase()}_KEY`, maxInFlight: 200 }))));
-      llm = { OVERRIDE_ENDPOINTS: endpoints, OVERRIDE_ENDPOINT_A_KEY: 'demo-key-a', OVERRIDE_ENDPOINT_B_KEY: 'demo-key-b' };
+      writeFileSync(endpoints, JSON.stringify(['a', 'b'].map((l) => ({ name: l, baseUrl: mocks[l].url, model: `mock-${l}`, keyEnv: `ARBITER_ENDPOINT_${l.toUpperCase()}_KEY`, maxInFlight: 200 }))));
+      llm = { ARBITER_ENDPOINTS: endpoints, ARBITER_ENDPOINT_A_KEY: 'demo-key-a', ARBITER_ENDPOINT_B_KEY: 'demo-key-b' };
     }
     const dist = resolve(root, 'dist');
     running = await startServer({
-      PORT: String(port), OVERRIDE_ADMIN_PORT: String(adminPort), OVERRIDE_ENV: 'demo', OVERRIDE_APP_COMMIT: process.env.OVERRIDE_APP_COMMIT || 'demo', OVERRIDE_DATA_DIR: join(dir, 'data'), OVERRIDE_SECRET: 'demo-secret',
-      OVERRIDE_ADMIN_PASSWORD: token, OVERRIDE_CONTENT_DIR: join(dir, 'content'), ...llm,
+      PORT: String(port), ARBITER_ADMIN_PORT: String(adminPort), ARBITER_ENV: 'demo', ARBITER_APP_COMMIT: settings.ARBITER_APP_COMMIT || 'demo', ARBITER_DATA_DIR: join(dir, 'data'), ARBITER_SECRET: 'demo-secret',
+      ARBITER_ADMIN_PASSWORD: token, ARBITER_CONTENT_DIR: join(dir, 'content'), ...llm,
     }, { publicDir: publicDir !== undefined ? publicDir : existsSync(join(dist, 'index.html')) ? dist : null });
   } catch (error) { await close(); throw error; }
 
@@ -151,9 +154,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const demo = await runDemo({
     players: num('--players', 60), rampMs: num('--ramp', 60_000), thinkMs: range(arg('--think', '4000-20000')),
     burstEvery: num('--burst-every', 120), port: num('--port', 3001), adminPort: num('--admin-port', 3002),
-    token: process.env.OVERRIDE_ADMIN_PASSWORD || process.env.OVERRIDE_ADMIN_TOKEN || 'demo', seconds: 0,
+    token: settings.ARBITER_ADMIN_PASSWORD || settings.ARBITER_ADMIN_TOKEN || 'demo', seconds: 0,
   });
-  console.log(`Player site: ${demo.url}\nAdmin: ${demo.adminUrl}/admin (password ${process.env.OVERRIDE_ADMIN_PASSWORD || process.env.OVERRIDE_ADMIN_TOKEN ? 'from the environment' : 'demo'})`);
+  console.log(`Player site: ${demo.url}\nAdmin: ${demo.adminUrl}/admin (password ${settings.ARBITER_ADMIN_PASSWORD || settings.ARBITER_ADMIN_TOKEN ? 'from the environment' : 'demo'})`);
   const stop = () => demo.close().then(() => process.exit(0), () => process.exit(1));
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);

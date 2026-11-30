@@ -107,17 +107,17 @@ const writeBuckets = [0.0005, 0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1];
 
 export function createGameMetrics(r) {
   return {
-    httpRequests: r.counter('override_http_requests_total', 'HTTP requests by route and status.', ['route', 'status']),
-    httpDuration: r.histogram('override_http_request_duration_seconds', 'HTTP request duration by route.', ['route'], httpBuckets),
-    sessionsStarted: r.counter('override_sessions_started_total', 'Games started.', []),
-    sessionsCompleted: r.counter('override_sessions_completed_total', 'Games that reached a verdict.', []),
-    llmDuration: r.histogram('override_llm_request_duration_seconds', 'LLM attempt duration by endpoint.', ['endpoint'], llmBuckets),
-    llmFailures: r.counter('override_llm_failures_total', 'Failed LLM attempts by endpoint and reason.', ['endpoint', 'reason']),
-    llmSemanticRetries: r.counter('override_llm_semantic_retries_total', 'Retries after an unusable answer, by reason.', ['reason']),
-    llmFailovers: r.counter('override_llm_failovers_total', 'Active endpoint changes.', ['from', 'to', 'reason']),
-    logWriteDuration: r.histogram('override_log_write_duration_seconds', 'Log append duration by file kind.', ['kind'], writeBuckets),
-    logWriteFailures: r.counter('override_log_write_failures_total', 'Failed log appends by file kind.', ['kind']),
-    staticBytes: r.counter('override_static_bytes_total', 'Static bytes sent.', []),
+    httpRequests: r.counter('arbiter_http_requests_total', 'HTTP requests by route and status.', ['route', 'status']),
+    httpDuration: r.histogram('arbiter_http_request_duration_seconds', 'HTTP request duration by route.', ['route'], httpBuckets),
+    sessionsStarted: r.counter('arbiter_sessions_started_total', 'Games started.', []),
+    sessionsCompleted: r.counter('arbiter_sessions_completed_total', 'Games that reached a verdict.', []),
+    llmDuration: r.histogram('arbiter_llm_request_duration_seconds', 'LLM attempt duration by endpoint.', ['endpoint'], llmBuckets),
+    llmFailures: r.counter('arbiter_llm_failures_total', 'Failed LLM attempts by endpoint and reason.', ['endpoint', 'reason']),
+    llmSemanticRetries: r.counter('arbiter_llm_semantic_retries_total', 'Retries after an unusable answer, by reason.', ['reason']),
+    llmFailovers: r.counter('arbiter_llm_failovers_total', 'Active endpoint changes.', ['from', 'to', 'reason']),
+    logWriteDuration: r.histogram('arbiter_log_write_duration_seconds', 'Log append duration by file kind.', ['kind'], writeBuckets),
+    logWriteFailures: r.counter('arbiter_log_write_failures_total', 'Failed log appends by file kind.', ['kind']),
+    staticBytes: r.counter('arbiter_static_bytes_total', 'Static bytes sent.', []),
   };
 }
 
@@ -146,32 +146,32 @@ const monitors = new WeakMap();
 // Gauges read live state at scrape time. A missing router (rehearsal mode) just has no LLM samples.
 export function bindCollectors(registry, { router = null, investigations = null, dataDir = null } = {}) {
   const endpoints = field => () => router?.snapshot().endpoints.map(e => ({ labels: { endpoint: e.name }, value: e[field] }));
-  registry.gauge('override_sessions_active', 'Games held in memory.', [], () => investigations?.stats().games);
-  registry.gauge('override_sessions_by_stage', 'Games by stage.', ['stage'], () => {
+  registry.gauge('arbiter_sessions_active', 'Games held in memory.', [], () => investigations?.stats().games);
+  registry.gauge('arbiter_sessions_by_stage', 'Games by stage.', ['stage'], () => {
     const stages = investigations?.stats().byStage;
     return stages && Object.entries(stages).map(([stage, value]) => ({ labels: { stage }, value }));
   });
-  registry.gauge('override_llm_in_flight', 'LLM calls in flight by endpoint.', ['endpoint'], endpoints('inFlight'));
-  registry.gauge('override_llm_queue_length', 'Questions waiting for an endpoint slot.', ['endpoint'], endpoints('queued'));
-  registry.gauge('override_llm_active_endpoint', 'The endpoint new questions go to.', ['endpoint'], () => {
+  registry.gauge('arbiter_llm_in_flight', 'LLM calls in flight by endpoint.', ['endpoint'], endpoints('inFlight'));
+  registry.gauge('arbiter_llm_queue_length', 'Questions waiting for an endpoint slot.', ['endpoint'], endpoints('queued'));
+  registry.gauge('arbiter_llm_active_endpoint', 'The endpoint new questions go to.', ['endpoint'], () => {
     const s = router?.snapshot();
     return s && [{ labels: { endpoint: s.active }, value: 1 }];
   });
-  registry.gauge('override_llm_pinned', '1 when the operator pinned the active endpoint.', [], () => {
+  registry.gauge('arbiter_llm_pinned', '1 when the operator pinned the active endpoint.', [], () => {
     const s = router?.snapshot();
     return s && (s.pinned ? 1 : 0);
   });
-  registry.gauge('override_disk_free_bytes', 'Free disk space under the data directory.', [], () => {
+  registry.gauge('arbiter_disk_free_bytes', 'Free disk space under the data directory.', [], () => {
     if (!dataDir) return null;
     return diskFreeBytes(dataDir);
   });
   let monitor = monitors.get(registry);
   if (!monitor) { monitor = monitorEventLoopDelay({ resolution: 20 }); monitor.enable(); monitors.set(registry, monitor); }
-  registry.gauge('override_process_event_loop_delay_p99_seconds', 'Event loop delay p99 since the last scrape.', [], () => {
+  registry.gauge('arbiter_process_event_loop_delay_p99_seconds', 'Event loop delay p99 since the last scrape.', [], () => {
     const p99 = monitor.percentile(99) / 1e9;
     monitor.reset();
     return p99 < 1e6 ? p99 : 0;
   });
-  registry.gauge('override_process_resident_memory_bytes', 'Resident memory.', [], () => process.memoryUsage().rss);
-  registry.gauge('override_process_heap_used_bytes', 'Heap in use.', [], () => process.memoryUsage().heapUsed);
+  registry.gauge('arbiter_process_resident_memory_bytes', 'Resident memory.', [], () => process.memoryUsage().rss);
+  registry.gauge('arbiter_process_heap_used_bytes', 'Heap in use.', [], () => process.memoryUsage().heapUsed);
 }

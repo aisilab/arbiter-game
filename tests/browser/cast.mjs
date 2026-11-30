@@ -6,9 +6,9 @@ export const PART_ROLE = { planner: 'villain', carrier: 'fooled', lookout: 'coll
 export const PART_LABEL = { planner: 'The planner', carrier: 'The carrier', lookout: 'The accomplice', minder: 'The witness' };
 
 // The cast is only in the server-side log: session_started.cast, written under the `live` env folder.
-// The data folders are per run (playwright.config.mjs sets OVERRIDE_E2E_DATA); 'test-results/<name>' maps onto <run>/<name>.
+// The data folders are per run (playwright.config.mjs sets ARBITER_E2E_DATA); 'test-results/<name>' maps onto <run>/<name>.
 export function castOf(sessionId, dataDir = 'test-results/sessions') {
-  if (process.env.OVERRIDE_E2E_DATA) dataDir = `${process.env.OVERRIDE_E2E_DATA}/${dataDir.replace(/^test-results\//, '')}`;
+  if (process.env.ARBITER_E2E_DATA) dataDir = `${process.env.ARBITER_E2E_DATA}/${dataDir.replace(/^test-results\//, '')}`;
   const lines = readFileSync(`${dataDir}/live/sessions/${sessionId}.jsonl`, 'utf8').trim().split('\n').map(l => JSON.parse(l));
   return lines.find(e => e.type === 'session_started').cast;
 }

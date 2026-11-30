@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { withLegacyEnv } from './env.mjs';
 import { InterviewProviderError } from './errors.mjs';
 import { partOf, resolve } from './cases.mjs';
 import { integerEnv } from './http-util.mjs';
@@ -43,11 +44,12 @@ const hashEndpoints = endpoints => createHash('sha256')
   .update(JSON.stringify(endpoints.map(({ name, baseUrl, model, keyEnv, maxInFlight, tokenParam, timeoutMs, temperature, reasoningEffort, stream, allowHttp }) => ({ name, baseUrl, model, keyEnv, maxInFlight, tokenParam, timeoutMs, temperature, reasoningEffort, stream, allowHttp }))))
   .digest('hex').slice(0, 16);
 
-export function loadEndpoints(env = process.env, readFile = path => readFileSync(path, 'utf8')) {
-  const path = env.OVERRIDE_ENDPOINTS;
+export function loadEndpoints(rawEnv = process.env, readFile = path => readFileSync(path, 'utf8')) {
+  const env = withLegacyEnv(rawEnv).env;
+  const path = env.ARBITER_ENDPOINTS;
   let list;
-  try { list = JSON.parse(readFile(path)); } catch (error) { throw new Error(`OVERRIDE_ENDPOINTS could not be read as JSON (${path}): ${error.code || error.name}.`); }
-  if (!Array.isArray(list) || !list.length) throw new Error('OVERRIDE_ENDPOINTS must be a non-empty JSON array.');
+  try { list = JSON.parse(readFile(path)); } catch (error) { throw new Error(`ARBITER_ENDPOINTS could not be read as JSON (${path}): ${error.code || error.name}.`); }
+  if (!Array.isArray(list) || !list.length) throw new Error('ARBITER_ENDPOINTS must be a non-empty JSON array.');
   const names = new Set();
   const endpoints = list.map((raw, index) => {
     if (!raw || typeof raw !== 'object') throw new Error(`Endpoint #${index + 1} must be an object.`);
@@ -79,32 +81,33 @@ export function loadEndpoints(env = process.env, readFile = path => readFileSync
   return { endpoints, hash: hashEndpoints(endpoints) };
 }
 
-export function modelConfig(env = process.env) {
-  const key = env.OVERRIDE_LLM_API_KEY?.trim();
-  const model = env.OVERRIDE_LLM_MODEL?.trim();
-  const maxCompletionTokens = integerSetting(env.OVERRIDE_LLM_MAX_COMPLETION_TOKENS, 2048, 'OVERRIDE_LLM_MAX_COMPLETION_TOKENS', 256, 8192);
-  const timeoutMs = integerSetting(env.OVERRIDE_LLM_TIMEOUT_MS, 60_000, 'OVERRIDE_LLM_TIMEOUT_MS', 1000, 120_000);
-  const maxInFlight = integerSetting(env.OVERRIDE_LLM_MAX_IN_FLIGHT, 300, 'OVERRIDE_LLM_MAX_IN_FLIGHT', 1, 10_000);
+export function modelConfig(rawEnv = process.env) {
+  const env = withLegacyEnv(rawEnv).env;
+  const key = env.ARBITER_LLM_API_KEY?.trim();
+  const model = env.ARBITER_LLM_MODEL?.trim();
+  const maxCompletionTokens = integerSetting(env.ARBITER_LLM_MAX_COMPLETION_TOKENS, 2048, 'ARBITER_LLM_MAX_COMPLETION_TOKENS', 256, 8192);
+  const timeoutMs = integerSetting(env.ARBITER_LLM_TIMEOUT_MS, 60_000, 'ARBITER_LLM_TIMEOUT_MS', 1000, 120_000);
+  const maxInFlight = integerSetting(env.ARBITER_LLM_MAX_IN_FLIGHT, 300, 'ARBITER_LLM_MAX_IN_FLIGHT', 1, 10_000);
   const failover = {
-    failures: integerSetting(env.OVERRIDE_LLM_FAILOVER_FAILURES, 5, 'OVERRIDE_LLM_FAILOVER_FAILURES', 1, 1000),
-    windowMs: integerSetting(env.OVERRIDE_LLM_FAILOVER_WINDOW_MS, 30_000, 'OVERRIDE_LLM_FAILOVER_WINDOW_MS', 1000, 600_000),
+    failures: integerSetting(env.ARBITER_LLM_FAILOVER_FAILURES, 5, 'ARBITER_LLM_FAILOVER_FAILURES', 1, 1000),
+    windowMs: integerSetting(env.ARBITER_LLM_FAILOVER_WINDOW_MS, 30_000, 'ARBITER_LLM_FAILOVER_WINDOW_MS', 1000, 600_000),
   };
-  const effortSetting = env.OVERRIDE_LLM_REASONING_EFFORT?.trim() || DEFAULT_EFFORT;
+  const effortSetting = env.ARBITER_LLM_REASONING_EFFORT?.trim() || DEFAULT_EFFORT;
   const effortRaw = effortSetting === 'none' ? null : effortSetting;
-  if (effortRaw !== null && !EFFORTS.includes(effortRaw)) throw new Error('OVERRIDE_LLM_REASONING_EFFORT must be low, medium, high, xhigh or none.');
+  if (effortRaw !== null && !EFFORTS.includes(effortRaw)) throw new Error('ARBITER_LLM_REASONING_EFFORT must be low, medium, high, xhigh or none.');
   // Interview answers stream token by token unless switched off.
-  const stream = !['0', 'off', 'false'].includes((env.OVERRIDE_LLM_STREAM ?? '1').trim().toLowerCase());
+  const stream = !['0', 'off', 'false'].includes((env.ARBITER_LLM_STREAM ?? '1').trim().toLowerCase());
   // Optional: one seed for every game's "Let them talk" order, to replay a run.
-  const talkSeed = env.OVERRIDE_TALK_SEED?.trim() || null;
+  const talkSeed = env.ARBITER_TALK_SEED?.trim() || null;
   const shared = { promptVersion, maxCompletionTokens, timeoutMs, maxInFlight, failover, stream, ...(talkSeed ? { talkSeed } : {}) };
-  if (env.OVERRIDE_ENDPOINTS) {
+  if (env.ARBITER_ENDPOINTS) {
     const { endpoints, hash } = loadEndpoints(env);
     return { mode: 'live', endpoints, endpointsHash: hash, model: endpoints[0].model, ...shared };
   }
-  if (Boolean(key) !== Boolean(model)) throw new Error('Set both OVERRIDE_LLM_API_KEY and OVERRIDE_LLM_MODEL, or leave both empty for rehearsal mode.');
-  const baseUrl = checkBaseUrl(env.OVERRIDE_LLM_BASE_URL || 'https://api.openai.com/v1');
+  if (Boolean(key) !== Boolean(model)) throw new Error('Set both ARBITER_LLM_API_KEY and ARBITER_LLM_MODEL, or leave both empty for rehearsal mode.');
+  const baseUrl = checkBaseUrl(env.ARBITER_LLM_BASE_URL || 'https://api.openai.com/v1');
   if (!key) return { mode: 'rehearsal', endpoints: [], endpointsHash: null, model: null, ...shared };
-  const endpoints = [{ name: 'a', baseUrl, model, key, keyEnv: 'OVERRIDE_LLM_API_KEY', maxInFlight: Math.min(maxInFlight, 200), tokenParam: 'max_completion_tokens', timeoutMs, temperature: null, reasoningEffort: effortRaw }];
+  const endpoints = [{ name: 'a', baseUrl, model, key, keyEnv: 'ARBITER_LLM_API_KEY', maxInFlight: Math.min(maxInFlight, 200), tokenParam: 'max_completion_tokens', timeoutMs, temperature: null, reasoningEffort: effortRaw }];
   return { mode: 'live', endpoints, endpointsHash: hashEndpoints(endpoints), model, ...shared };
 }
 

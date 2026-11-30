@@ -8,7 +8,7 @@ import { modelConfig } from '../server/interviews.mjs';
 import { cases } from '../server/cases/index.mjs';
 
 function setup(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'override-team-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-team-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return { dir, make: () => new Investigations({ dataDir: dir, config: modelConfig({}), cases }) };
 }

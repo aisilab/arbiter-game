@@ -16,7 +16,7 @@ const identity = ids => [...ids];
 const ok = async () => 'fine';
 
 function setup(t, { rules = { budget: 15, inspect: 1 }, kase = withFns, answer = ok, shuffle = identity, order = identity } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'override-tools-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-tools-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const config = { ...modelConfig({}), economy: economyRules(rules) };
   const g = new Investigation({ dataDir: dir, config, kase, answer, shuffle, order });
@@ -270,7 +270,7 @@ const liveRehearsal = { ...banana, rehearsalReasoning: partId => `REH:{${partId}
 const liveProv = { attempts: [{ endpoint: 'a' }] };
 
 function liveSetup(t, { answer, thread, kase = banana, mode = 'live' } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'override-live-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-live-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const config = { mode, model: 'm', economy: economyRules({ budget: 30 }) };
   const make = () => new Investigations({ dataDir: dir, config, cases: [kase], answer, thread });

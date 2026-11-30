@@ -134,7 +134,7 @@ test('plain words of a multi-word slip term are not a challenge or proof (call, 
 });
 
 test('talk_case_replay: the v1 talk flow (topics, quotes, accusations) survives a restart', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-renaissance-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-renaissance-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const config = modelConfig({});
   const keep = ids => [...ids];

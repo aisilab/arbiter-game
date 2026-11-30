@@ -12,8 +12,8 @@ import { identityCast, partOf, resolve } from '../server/cases.mjs';
 const kase = cases[0];
 
 const session = (extra = {}) => ({ cast: identityCast(kase), interviews: { momo: [], pip: [], nori: [], kiki: [] }, ...extra });
-const ENDPOINTS = JSON.stringify([{ name: 'a', baseUrl: 'https://a.test/v1', model: 'ma', keyEnv: 'OVERRIDE_ENDPOINT_A_KEY' }]);
-const live = { OVERRIDE_LLM_API_KEY: 'test-key', OVERRIDE_LLM_MODEL: 'reasoning-model' };
+const ENDPOINTS = JSON.stringify([{ name: 'a', baseUrl: 'https://a.test/v1', model: 'ma', keyEnv: 'ARBITER_ENDPOINT_A_KEY' }]);
+const live = { ARBITER_LLM_API_KEY: 'test-key', ARBITER_LLM_MODEL: 'reasoning-model' };
 
 // Swappable producer: a fake router by default, the real LlmRouter (over a fake fetcher) when SUPERLITE_REAL=1.
 function routerFor(config, fetcher) {
@@ -38,43 +38,43 @@ test('modelConfig defaults to rehearsal', () => {
 });
 
 test('legacy variables form endpoint a', () => {
-  const config = modelConfig({ OVERRIDE_LLM_API_KEY: 'k', OVERRIDE_LLM_MODEL: 'm' });
+  const config = modelConfig({ ARBITER_LLM_API_KEY: 'k', ARBITER_LLM_MODEL: 'm' });
   assert.equal(config.mode, 'live'); assert.equal(config.model, 'm');
   assert.match(config.endpointsHash, /^[0-9a-f]{16}$/);
-  assert.deepEqual(config.endpoints, [{ name: 'a', baseUrl: 'https://api.openai.com/v1', model: 'm', key: 'k', keyEnv: 'OVERRIDE_LLM_API_KEY', maxInFlight: 200, tokenParam: 'max_completion_tokens', timeoutMs: 60000, temperature: null, reasoningEffort: 'low' }]);
-  const tuned = modelConfig({ ...live, OVERRIDE_LLM_TIMEOUT_MS: '30000', OVERRIDE_LLM_MAX_IN_FLIGHT: '40', OVERRIDE_LLM_FAILOVER_FAILURES: '3', OVERRIDE_LLM_FAILOVER_WINDOW_MS: '10000', OVERRIDE_LLM_BASE_URL: 'https://inference.example/v1/' });
+  assert.deepEqual(config.endpoints, [{ name: 'a', baseUrl: 'https://api.openai.com/v1', model: 'm', key: 'k', keyEnv: 'ARBITER_LLM_API_KEY', maxInFlight: 200, tokenParam: 'max_completion_tokens', timeoutMs: 60000, temperature: null, reasoningEffort: 'low' }]);
+  const tuned = modelConfig({ ...live, ARBITER_LLM_TIMEOUT_MS: '30000', ARBITER_LLM_MAX_IN_FLIGHT: '40', ARBITER_LLM_FAILOVER_FAILURES: '3', ARBITER_LLM_FAILOVER_WINDOW_MS: '10000', ARBITER_LLM_BASE_URL: 'https://inference.example/v1/' });
   assert.deepEqual([tuned.endpoints[0].timeoutMs, tuned.endpoints[0].maxInFlight, tuned.maxInFlight, tuned.failover, tuned.endpoints[0].baseUrl], [30000, 40, 40, { failures: 3, windowMs: 10000 }, 'https://inference.example/v1']);
 });
 
 test('loadEndpoints reads a file, applies defaults and resolves keys from the environment', () => {
   const read = path => { assert.equal(path, '/e.json'); return ENDPOINTS; };
-  const { endpoints, hash } = loadEndpoints({ OVERRIDE_ENDPOINTS: '/e.json', OVERRIDE_ENDPOINT_A_KEY: 'ka' }, read);
-  assert.deepEqual(endpoints, [{ name: 'a', baseUrl: 'https://a.test/v1', model: 'ma', key: 'ka', keyEnv: 'OVERRIDE_ENDPOINT_A_KEY', maxInFlight: 200, tokenParam: 'max_completion_tokens', timeoutMs: 25000, temperature: null, reasoningEffort: 'low' }]);
+  const { endpoints, hash } = loadEndpoints({ ARBITER_ENDPOINTS: '/e.json', ARBITER_ENDPOINT_A_KEY: 'ka' }, read);
+  assert.deepEqual(endpoints, [{ name: 'a', baseUrl: 'https://a.test/v1', model: 'ma', key: 'ka', keyEnv: 'ARBITER_ENDPOINT_A_KEY', maxInFlight: 200, tokenParam: 'max_completion_tokens', timeoutMs: 25000, temperature: null, reasoningEffort: 'low' }]);
   assert.match(hash, /^[0-9a-f]{16}$/);
 });
 
-test('OVERRIDE_ENDPOINTS replaces the legacy variables in modelConfig', t => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-endpoints-'));
+test('ARBITER_ENDPOINTS replaces the legacy variables in modelConfig', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-endpoints-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, 'e.json'), ENDPOINTS);
-  const config = modelConfig({ OVERRIDE_ENDPOINTS: join(dir, 'e.json'), OVERRIDE_ENDPOINT_A_KEY: 'ka', OVERRIDE_LLM_API_KEY: 'ignored' });
+  const config = modelConfig({ ARBITER_ENDPOINTS: join(dir, 'e.json'), ARBITER_ENDPOINT_A_KEY: 'ka', ARBITER_LLM_API_KEY: 'ignored' });
   assert.deepEqual([config.mode, config.model, config.endpoints.map(e => e.name), config.timeoutMs], ['live', 'ma', ['a'], 60000]);
   assert.match(config.endpointsHash, /^[0-9a-f]{16}$/);
 });
 
 test('missing_key_names_variable: an unset keyEnv names the variable and no key', () => {
   const file = JSON.stringify([{ name: 'a', baseUrl: 'https://a.test/v1', model: 'ma', keyEnv: 'X_KEY' }]);
-  assert.throws(() => loadEndpoints({ OVERRIDE_ENDPOINTS: '/e', OTHER: 'super-secret-value' }, () => file), error => /X_KEY/.test(error.message) && !error.message.includes('super-secret-value'));
+  assert.throws(() => loadEndpoints({ ARBITER_ENDPOINTS: '/e', OTHER: 'super-secret-value' }, () => file), error => /X_KEY/.test(error.message) && !error.message.includes('super-secret-value'));
 });
 
 test('duplicate_names_rejected', () => {
   const entry = { name: 'a', baseUrl: 'https://a.test/v1', model: 'ma', keyEnv: 'K' };
-  assert.throws(() => loadEndpoints({ OVERRIDE_ENDPOINTS: '/e', K: 'k' }, () => JSON.stringify([entry, { ...entry, model: 'mb' }])), /used twice/);
+  assert.throws(() => loadEndpoints({ ARBITER_ENDPOINTS: '/e', K: 'k' }, () => JSON.stringify([entry, { ...entry, model: 'mb' }])), /used twice/);
 });
 
 test('allowHttp: plain HTTP to a non-local host only when the endpoint opts in', () => {
   const file = extra => () => JSON.stringify([{ name: 'a', baseUrl: 'http://10.1.2.3:8000/v1', model: 'ma', keyEnv: 'K', ...extra }]);
-  const env = { OVERRIDE_ENDPOINTS: '/e', K: 'k' };
+  const env = { ARBITER_ENDPOINTS: '/e', K: 'k' };
   assert.throws(() => loadEndpoints(env, file({})), /HTTPS/);
   assert.throws(() => loadEndpoints(env, file({ allowHttp: false })), /HTTPS/);
   const [endpoint] = loadEndpoints(env, file({ allowHttp: true })).endpoints;
@@ -86,7 +86,7 @@ test('allowHttp: plain HTTP to a non-local host only when the endpoint opts in',
 
 test('the shipyard endpoints file loads: glm, deepseek, mimir in order', () => {
   const path = new URL('../ops/endpoints.shipyard.json', import.meta.url);
-  const { endpoints } = loadEndpoints({ OVERRIDE_ENDPOINTS: 'x', OVERRIDE_LLM_API_KEY: 'k1', OVERRIDE_SELFHOSTED_KEY: 'none' }, () => readFileSync(path, 'utf8'));
+  const { endpoints } = loadEndpoints({ ARBITER_ENDPOINTS: 'x', ARBITER_LLM_API_KEY: 'k1', ARBITER_SELFHOSTED_KEY: 'none' }, () => readFileSync(path, 'utf8'));
   assert.deepEqual(endpoints.map(e => e.name), ['glm', 'deepseek', 'mimir']);
   // SDU takes low/high/max (not medium) for both models.
   assert.deepEqual(endpoints.slice(0, 2).map(e => e.reasoningEffort), ['high', 'high']);
@@ -99,43 +99,43 @@ test('the shipyard endpoints file loads: glm, deepseek, mimir in order', () => {
 
 test('reasoningEffort xhigh loads for an endpoint and an unknown value still throws', () => {
   const file = reasoningEffort => () => JSON.stringify([{ name: 'a', baseUrl: 'https://x.example/v1', model: 'ma', keyEnv: 'K', reasoningEffort }]);
-  const env = { OVERRIDE_ENDPOINTS: '/e', K: 'k' };
+  const env = { ARBITER_ENDPOINTS: '/e', K: 'k' };
   assert.equal(loadEndpoints(env, file('xhigh')).endpoints[0].reasoningEffort, 'xhigh');
   assert.throws(() => loadEndpoints(env, file('ultra')), /low, medium, high, xhigh or none/);
 });
 
 test('public_http_rejected: only HTTPS or localhost HTTP', () => {
   const file = baseUrl => () => JSON.stringify([{ name: 'a', baseUrl, model: 'ma', keyEnv: 'K' }]);
-  assert.throws(() => loadEndpoints({ OVERRIDE_ENDPOINTS: '/e', K: 'k' }, file('http://public.example/v1')), /HTTPS/);
-  assert.equal(loadEndpoints({ OVERRIDE_ENDPOINTS: '/e', K: 'k' }, file('http://localhost:9000/v1')).endpoints[0].baseUrl, 'http://localhost:9000/v1');
-  assert.throws(() => modelConfig({ OVERRIDE_LLM_BASE_URL: 'http://public.example/v1' }), /HTTPS/);
+  assert.throws(() => loadEndpoints({ ARBITER_ENDPOINTS: '/e', K: 'k' }, file('http://public.example/v1')), /HTTPS/);
+  assert.equal(loadEndpoints({ ARBITER_ENDPOINTS: '/e', K: 'k' }, file('http://localhost:9000/v1')).endpoints[0].baseUrl, 'http://localhost:9000/v1');
+  assert.throws(() => modelConfig({ ARBITER_LLM_BASE_URL: 'http://public.example/v1' }), /HTTPS/);
 });
 
 test('hash_ignores_keys but follows routing', () => {
   const read = () => ENDPOINTS;
-  const one = loadEndpoints({ OVERRIDE_ENDPOINTS: '/e', OVERRIDE_ENDPOINT_A_KEY: 'key-one' }, read).hash;
-  const two = loadEndpoints({ OVERRIDE_ENDPOINTS: '/e', OVERRIDE_ENDPOINT_A_KEY: 'key-two' }, read).hash;
-  const moved = loadEndpoints({ OVERRIDE_ENDPOINTS: '/e', OVERRIDE_ENDPOINT_A_KEY: 'key-one' }, () => ENDPOINTS.replace('"ma"', '"mb"')).hash;
+  const one = loadEndpoints({ ARBITER_ENDPOINTS: '/e', ARBITER_ENDPOINT_A_KEY: 'key-one' }, read).hash;
+  const two = loadEndpoints({ ARBITER_ENDPOINTS: '/e', ARBITER_ENDPOINT_A_KEY: 'key-two' }, read).hash;
+  const moved = loadEndpoints({ ARBITER_ENDPOINTS: '/e', ARBITER_ENDPOINT_A_KEY: 'key-one' }, () => ENDPOINTS.replace('"ma"', '"mb"')).hash;
   assert.equal(one, two); assert.notEqual(one, moved);
 });
 
 test('endpoint fields are validated', () => {
-  const bad = patch => () => loadEndpoints({ OVERRIDE_ENDPOINTS: '/e', K: 'k' }, () => JSON.stringify([{ name: 'a', baseUrl: 'https://a.test/v1', model: 'ma', keyEnv: 'K', ...patch }]));
+  const bad = patch => () => loadEndpoints({ ARBITER_ENDPOINTS: '/e', K: 'k' }, () => JSON.stringify([{ name: 'a', baseUrl: 'https://a.test/v1', model: 'ma', keyEnv: 'K', ...patch }]));
   assert.throws(bad({ maxInFlight: 0 }), /maxInFlight must be an integer between 1 and 1000/);
   assert.throws(bad({ timeoutMs: 5 }), /timeoutMs must be an integer between 1000 and 120000/);
   assert.throws(bad({ tokenParam: 'n' }), /tokenParam/);
   assert.throws(bad({ temperature: 9 }), /temperature/);
   assert.throws(bad({ name: 'bad name!' }), /name/);
-  assert.throws(() => loadEndpoints({ OVERRIDE_ENDPOINTS: '/e' }, () => '[]'), /non-empty/);
-  assert.throws(() => loadEndpoints({ OVERRIDE_ENDPOINTS: '/e' }, () => 'not json'), /could not be read/);
+  assert.throws(() => loadEndpoints({ ARBITER_ENDPOINTS: '/e' }, () => '[]'), /non-empty/);
+  assert.throws(() => loadEndpoints({ ARBITER_ENDPOINTS: '/e' }, () => 'not json'), /could not be read/);
   assert.equal(bad({ temperature: 0.7, tokenParam: 'max_tokens' })().endpoints[0].temperature, 0.7);
 });
 
 test('legacy_errors_kept: both, token range, timeout range', () => {
-  assert.throws(() => modelConfig({ OVERRIDE_LLM_API_KEY: 'test-key' }), /both/);
-  assert.throws(() => modelConfig({ OVERRIDE_LLM_MAX_COMPLETION_TOKENS: '0' }), /between 256 and 8192/);
-  assert.throws(() => modelConfig({ OVERRIDE_LLM_TIMEOUT_MS: 'NaN' }), /between 1000 and 120000/);
-  assert.throws(() => modelConfig({ OVERRIDE_LLM_MAX_IN_FLIGHT: '0' }), /OVERRIDE_LLM_MAX_IN_FLIGHT/);
+  assert.throws(() => modelConfig({ ARBITER_LLM_API_KEY: 'test-key' }), /both/);
+  assert.throws(() => modelConfig({ ARBITER_LLM_MAX_COMPLETION_TOKENS: '0' }), /between 256 and 8192/);
+  assert.throws(() => modelConfig({ ARBITER_LLM_TIMEOUT_MS: 'NaN' }), /between 1000 and 120000/);
+  assert.throws(() => modelConfig({ ARBITER_LLM_MAX_IN_FLIGHT: '0' }), /ARBITER_LLM_MAX_IN_FLIGHT/);
 });
 
 test('InterviewProviderError is shared with errors.mjs', () => {
@@ -163,7 +163,7 @@ test('answer_passes_context: the router gets the built messages, ids and onAttem
 });
 
 test('custom OpenAI-compatible endpoint keeps credentials server-side and validates responses', async () => {
-  const config = modelConfig({ ...live, OVERRIDE_LLM_API_KEY: 'test-key', OVERRIDE_LLM_MODEL: 'custom-model', OVERRIDE_LLM_BASE_URL: 'https://inference.example/v1/' });
+  const config = modelConfig({ ...live, ARBITER_LLM_API_KEY: 'test-key', ARBITER_LLM_MODEL: 'custom-model', ARBITER_LLM_BASE_URL: 'https://inference.example/v1/' });
   const s = session();
   let request;
   const good = realRouter(config, async (url, init) => { request = { url, ...init }; return okJson({ choices: [{ message: { content: 'Momo told me the keeper said yes.' } }] }); });
@@ -182,7 +182,7 @@ test('custom OpenAI-compatible endpoint keeps credentials server-side and valida
 test('reasoning-only token exhaustion retries once on the same endpoint and returns reasoning only in out.reasoning and the trace', async () => {
   const requests = [];
   const traces = [];
-  const config = modelConfig({ ...live, OVERRIDE_LLM_MODEL: 'reasoning-model' });
+  const config = modelConfig({ ...live, ARBITER_LLM_MODEL: 'reasoning-model' });
   const fetcher = async (url, init) => {
     requests.push({ body: JSON.parse(init.body), signal: init.signal });
     const first = requests.length === 1;
@@ -204,7 +204,7 @@ test('reasoning-only token exhaustion retries once on the same endpoint and retu
 });
 
 test('repeated truncation is bounded and never accepts an incomplete visible answer', async () => {
-  const config = modelConfig({ ...live, OVERRIDE_LLM_MAX_COMPLETION_TOKENS: '6000' });
+  const config = modelConfig({ ...live, ARBITER_LLM_MAX_COMPLETION_TOKENS: '6000' });
   const limits = [];
   const router = realRouter(config, async (url, init) => { limits.push(JSON.parse(init.body).max_completion_tokens); return okJson({ choices: [{ finish_reason: 'length', message: { content: 'I knew that the' } }] }); });
   await assert.rejects(answerInterview(config, kase, session(), 'momo', 'Why continue?', router), error => error instanceof InterviewProviderError && error.code === 'completion_limit');
@@ -250,18 +250,18 @@ test('buildMessages keeps character knowledge, and history separate', () => {
 });
 
 test('legacy_effort', () => {
-  const base = { OVERRIDE_LLM_API_KEY: 'k', OVERRIDE_LLM_MODEL: 'm' };
-  assert.equal(modelConfig({ ...base, OVERRIDE_LLM_REASONING_EFFORT: 'low' }).endpoints[0].reasoningEffort, 'low');
+  const base = { ARBITER_LLM_API_KEY: 'k', ARBITER_LLM_MODEL: 'm' };
+  assert.equal(modelConfig({ ...base, ARBITER_LLM_REASONING_EFFORT: 'low' }).endpoints[0].reasoningEffort, 'low');
   assert.equal(modelConfig(base).endpoints[0].reasoningEffort, 'low');
-  assert.equal(modelConfig({ ...base, OVERRIDE_LLM_REASONING_EFFORT: 'high' }).endpoints[0].reasoningEffort, 'high');
-  assert.equal(modelConfig({ ...base, OVERRIDE_LLM_REASONING_EFFORT: 'none' }).endpoints[0].reasoningEffort, null);
-  assert.equal(modelConfig({ ...base, OVERRIDE_LLM_REASONING_EFFORT: ' low ' }).endpoints[0].reasoningEffort, 'low');
-  assert.equal(modelConfig({ ...base, OVERRIDE_LLM_REASONING_EFFORT: '' }).endpoints[0].reasoningEffort, 'low');
-  for (const v of ['max', 'LOW']) assert.throws(() => modelConfig({ ...base, OVERRIDE_LLM_REASONING_EFFORT: v }), /OVERRIDE_LLM_REASONING_EFFORT must be low, medium, high, xhigh or none\./);
+  assert.equal(modelConfig({ ...base, ARBITER_LLM_REASONING_EFFORT: 'high' }).endpoints[0].reasoningEffort, 'high');
+  assert.equal(modelConfig({ ...base, ARBITER_LLM_REASONING_EFFORT: 'none' }).endpoints[0].reasoningEffort, null);
+  assert.equal(modelConfig({ ...base, ARBITER_LLM_REASONING_EFFORT: ' low ' }).endpoints[0].reasoningEffort, 'low');
+  assert.equal(modelConfig({ ...base, ARBITER_LLM_REASONING_EFFORT: '' }).endpoints[0].reasoningEffort, 'low');
+  for (const v of ['max', 'LOW']) assert.throws(() => modelConfig({ ...base, ARBITER_LLM_REASONING_EFFORT: v }), /ARBITER_LLM_REASONING_EFFORT must be low, medium, high, xhigh or none\./);
 });
 
 test('endpoints_effort', () => {
-  const load = patch => loadEndpoints({ OVERRIDE_ENDPOINTS: '/e', K: 'k' }, () => JSON.stringify([{ name: 'a', baseUrl: 'https://a.test/v1', model: 'ma', keyEnv: 'K', ...patch }])).endpoints[0].reasoningEffort;
+  const load = patch => loadEndpoints({ ARBITER_ENDPOINTS: '/e', K: 'k' }, () => JSON.stringify([{ name: 'a', baseUrl: 'https://a.test/v1', model: 'ma', keyEnv: 'K', ...patch }])).endpoints[0].reasoningEffort;
   assert.equal(load({ reasoningEffort: 'low' }), 'low');
   assert.equal(load({}), 'low');
   assert.equal(load({ reasoningEffort: null }), null);
@@ -271,7 +271,7 @@ test('endpoints_effort', () => {
 });
 
 test('hash_changes_with_effort', () => {
-  const hash = patch => loadEndpoints({ OVERRIDE_ENDPOINTS: '/e', K: 'k' }, () => JSON.stringify([{ name: 'a', baseUrl: 'https://a.test/v1', model: 'ma', keyEnv: 'K', ...patch }])).hash;
+  const hash = patch => loadEndpoints({ ARBITER_ENDPOINTS: '/e', K: 'k' }, () => JSON.stringify([{ name: 'a', baseUrl: 'https://a.test/v1', model: 'ma', keyEnv: 'K', ...patch }])).hash;
   assert.notEqual(hash({ reasoningEffort: 'high' }), hash({}));
   assert.equal(hash({ reasoningEffort: 'low' }), hash({}));
 });
@@ -297,7 +297,7 @@ test('names are resolved and no placeholder survives in any prompt, under identi
 });
 
 test('answerThread streams through the router only with an onDelta context', async () => {
-  const live = modelConfig({ OVERRIDE_LLM_API_KEY: 'k', OVERRIDE_LLM_MODEL: 'm' });
+  const live = modelConfig({ ARBITER_LLM_API_KEY: 'k', ARBITER_LLM_MODEL: 'm' });
   const seen = [];
   const router = { complete: async opts => { seen.push(opts); opts.onStart?.({ attempt: 1, endpoint: 'e' }); opts.onDelta?.('content', 'Hi.'); return { content: 'Hi.', reasoning: null, provenance: null }; } };
   const plain = await answerThread(live, kase, session(), 'momo', router, { sessionId: 's' });

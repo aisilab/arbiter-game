@@ -55,8 +55,8 @@ test('any plain key skips; modifiers, Tab, repeats and shortcuts do not', () => 
 
 test('the storage key matches the Playwright config, so other specs skip the intro', () => {
   const config = readFileSync(new URL('../playwright.config.mjs', import.meta.url), 'utf8');
-  assert.equal(SPLASH_KEY, 'override.splash');
-  assert.match(config, /name: 'override\.splash', value: 'seen'/);
+  assert.equal(SPLASH_KEY, 'arbiter.splash');
+  assert.match(config, /name: 'arbiter\.splash', value: 'seen'/);
 });
 
 test('reduced motion turns the fades off', () => {

@@ -41,9 +41,9 @@ test('judge passes a healthy run and names each broken threshold', () => {
 });
 
 test('realLlmEnv picks only LLM settings and needs an endpoint', () => {
-  assert.equal(realLlmEnv({ OVERRIDE_LLM_MODEL: 'm' }), null);
-  assert.deepEqual(realLlmEnv({ OVERRIDE_LLM_BASE_URL: 'u', OVERRIDE_LLM_API_KEY: 'k', OVERRIDE_SECRET: 's', HOME: '/x' }), { OVERRIDE_LLM_BASE_URL: 'u', OVERRIDE_LLM_API_KEY: 'k' });
-  assert.deepEqual(realLlmEnv({ OVERRIDE_ENDPOINTS: 'f.json', OVERRIDE_ENDPOINT_A_KEY: 'k' }), { OVERRIDE_ENDPOINTS: 'f.json', OVERRIDE_ENDPOINT_A_KEY: 'k' });
+  assert.equal(realLlmEnv({ ARBITER_LLM_MODEL: 'm' }), null);
+  assert.deepEqual(realLlmEnv({ ARBITER_LLM_BASE_URL: 'u', ARBITER_LLM_API_KEY: 'k', ARBITER_SECRET: 's', HOME: '/x' }), { ARBITER_LLM_BASE_URL: 'u', ARBITER_LLM_API_KEY: 'k' });
+  assert.deepEqual(realLlmEnv({ ARBITER_ENDPOINTS: 'f.json', ARBITER_ENDPOINT_A_KEY: 'k' }), { ARBITER_ENDPOINTS: 'f.json', ARBITER_ENDPOINT_A_KEY: 'k' });
 });
 
 test('a short mock rehearsal reports player, admin and stream numbers', { timeout: 60_000 }, async () => {

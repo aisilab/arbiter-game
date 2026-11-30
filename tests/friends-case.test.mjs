@@ -65,7 +65,7 @@ test('friends_rehearsal_deflects_then_admits', () => {
 });
 
 const start = async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-test-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const inv = new Investigation({ dataDir: dir, config: modelConfig({}), kase: friends, shuffle: ids => [...ids].reverse() });
   const act = (action, input = {}) => inv.mutate(action, { sessionId: inv.session?.id, revision: inv.session?.revision, ...input });

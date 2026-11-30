@@ -13,7 +13,7 @@ const A = 'banana-mystery';
 const B = 'friends-roundtable';
 
 async function boot(t, { dir = null, teamsFile = null, teamId = null } = {}) {
-  if (!dir) { dir = mkdtempSync(join(tmpdir(), 'override-switch-')); t.after(() => rmSync(dir, { recursive: true, force: true })); }
+  if (!dir) { dir = mkdtempSync(join(tmpdir(), 'arbiter-switch-')); t.after(() => rmSync(dir, { recursive: true, force: true })); }
   const teams = createTeams({ file: teamsFile });
   const investigations = new Investigations({ dataDir: dir, config: modelConfig({}), answer: () => 'I never heard the bell.' });
   const app = createApp({ investigations, teams });
@@ -29,7 +29,7 @@ async function boot(t, { dir = null, teamsFile = null, teamId = null } = {}) {
     return { status: res.status, body: await res.json().catch(() => null) };
   };
   const team = teamId ? teams.find(teamId) : teams.join('Owls', true).team;
-  jar.override_team = team.id;
+  jar.arbiter_team = team.id;
   return { call, teams, team, dir, investigations, jar };
 }
 const log = (dir, id) => readFileSync(join(dir, 'sessions', `${id}.jsonl`), 'utf8').trim().split('\n').map(JSON.parse);
@@ -69,7 +69,7 @@ test('resume takes no new-game slot', async t => {
 });
 
 test('legacy team record: the current session of that case is resumed', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-switch-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-switch-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const g = await boot(t, { dir });
   const s1 = (await g.call('/api/start', { caseId: A })).body;
@@ -95,7 +95,7 @@ test('unknown case is a 400 and changes nothing', async t => {
 
 test('without a team, switch is a reset into that case', async t => {
   const g = await boot(t);
-  delete g.jar.override_team;
+  delete g.jar.arbiter_team;
   const s1 = (await g.call('/api/start', { caseId: A })).body;
   const next = await g.call('/api/switch', { caseId: B, sessionId: s1.session.id, revision: s1.session.revision });
   assert.equal(next.status, 200);

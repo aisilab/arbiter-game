@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 
 const src = readFileSync(new URL('../server/admin/theme.js', import.meta.url), 'utf8');
 function load(stored, withButton = true) {
-  const store = new Map(stored === undefined ? [] : [['override.admin.theme', stored]]);
+  const store = new Map(stored === undefined ? [] : [['arbiter.admin.theme', stored]]);
   const listeners = {}; const click = [];
   const btn = { textContent: 'Light mode', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(t, f) { click.push(f); } };
   const document = {
@@ -28,11 +28,11 @@ test('toggle saves and relabels', () => {
   assert.equal(t.btn.attrs['aria-pressed'], 'false');
   t.click();
   assert.equal(t.document.documentElement.dataset.theme, 'light');
-  assert.equal(t.store.get('override.admin.theme'), 'light');
+  assert.equal(t.store.get('arbiter.admin.theme'), 'light');
   assert.equal(t.btn.textContent, 'Dark mode');
   assert.equal(t.btn.attrs['aria-pressed'], 'true');
   t.click();
-  assert.equal(t.store.get('override.admin.theme'), 'dark');
+  assert.equal(t.store.get('arbiter.admin.theme'), 'dark');
   assert.equal(t.btn.textContent, 'Light mode');
 });
 test('stored light labels the button on load; missing button is fine', () => {

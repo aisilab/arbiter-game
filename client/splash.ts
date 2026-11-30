@@ -3,7 +3,7 @@ import { plain, t } from './text.ts';
 
 /** The sponsor intro: each logo in turn on the parchment card, then the title card. It plays once per browser before the access code or the team check-in. */
 
-export const SPLASH_KEY = 'override.splash';
+export const SPLASH_KEY = 'arbiter.splash';
 
 export interface Sponsor { id: string; name: string; src: string; label?: string }
 

@@ -44,7 +44,7 @@ test('custom_template_used: a given template replaces the default', () => {
 });
 
 test('version_logged: a session logs the prompts version', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-test-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const k = defineCase(partCase, { worlds, prompts: { interview: DEFAULT_TEMPLATES.interview, thread: DEFAULT_TEMPLATES.thread, interviewVersion: 'interview-v6+abcd1234', threadVersion: 'thread-v7+ffff0000' } });
   const inv = new Investigation({ dataDir: dir, config: modelConfig({}), kase: k, shuffle: ids => [...ids] });

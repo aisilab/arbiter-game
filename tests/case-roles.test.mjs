@@ -69,7 +69,7 @@ test('case_roles_validate', () => {
 });
 
 test('verdict_rejects_role_outside_case', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-test-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const kase = defineCase(withRoles(custom, customParts), { worlds: agentWorlds(3) });
   const inv = new Investigation({ dataDir: dir, config: modelConfig({}), kase, shuffle: ids => [...ids] });

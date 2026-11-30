@@ -14,7 +14,7 @@ import { initPanels, setBadge } from './panels.js';
 const DELAYS = [1000, 2000, 5000, 10000];
 const STALE_MS = 5000;
 const RANGES = [5, 15, 30, 60];
-const RANGE_KEY = 'override.admin.range';
+const RANGE_KEY = 'arbiter.admin.range';
 const MAX_POINTS = 150;
 
 // One panel per chart. thresholds mirror tiles.THRESHOLDS; formats reuse tiles.format.

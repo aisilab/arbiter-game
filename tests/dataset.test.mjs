@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { appendJsonl, dataPaths, lastRecord, readJsonl, setWriteObserver } from '../server/dataset.mjs';
 
 function tmp(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'override-test-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-test-'));
   t.after(() => { setWriteObserver(null); rmSync(dir, { recursive: true, force: true }); });
   return dir;
 }

@@ -11,14 +11,14 @@ const json = { 'Content-Type': 'application/json' };
 async function liveGame(t, extra = {}) {
   const mock = await startMockLlm({ reasoning: 'Mock reasoning', delayMs: [5, 10] });
   t.after(() => mock.close());
-  const dir = mkdtempSync(join(tmpdir(), 'override-coins-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-coins-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const endpoints = join(dir, 'endpoints.json');
-  writeFileSync(endpoints, JSON.stringify([{ name: 'a', baseUrl: mock.url, model: 'mock-model', keyEnv: 'OVERRIDE_ENDPOINT_A_KEY' }]));
+  writeFileSync(endpoints, JSON.stringify([{ name: 'a', baseUrl: mock.url, model: 'mock-model', keyEnv: 'ARBITER_ENDPOINT_A_KEY' }]));
   const server = await startServer({
-    PORT: '0', OVERRIDE_ADMIN_PORT: '0', OVERRIDE_DATA_DIR: join(dir, 'data'), OVERRIDE_CONTENT_DIR: mkdtempSync(join(tmpdir(), 'override-content-')), OVERRIDE_ENV: 'test', OVERRIDE_APP_COMMIT: 'test', OVERRIDE_SECRET: 'secret-one',
-    OVERRIDE_ENDPOINTS: endpoints, OVERRIDE_ENDPOINT_A_KEY: 'sk-test-key', ...extra,
-  }, { publicDir: mkdtempSync(join(tmpdir(), 'override-public-')) });
+    PORT: '0', ARBITER_ADMIN_PORT: '0', ARBITER_DATA_DIR: join(dir, 'data'), ARBITER_CONTENT_DIR: mkdtempSync(join(tmpdir(), 'arbiter-content-')), ARBITER_ENV: 'test', ARBITER_APP_COMMIT: 'test', ARBITER_SECRET: 'secret-one',
+    ARBITER_ENDPOINTS: endpoints, ARBITER_ENDPOINT_A_KEY: 'sk-test-key', ...extra,
+  }, { publicDir: mkdtempSync(join(tmpdir(), 'arbiter-public-')) });
   t.after(() => server.close());
   const start = await fetch(`${server.url}/api/start`, { method: 'POST', headers: json, body: '{}' });
   let view = await start.json();
@@ -58,8 +58,8 @@ test('live_continue_seam: a live thread line carries provenance and prompt versi
 });
 
 test('coin_budget_env_is_ignored', async t => {
-  // An old OVERRIDE_COIN_BUDGET no longer reaches the wallet: games have no budget.
-  const g = await liveGame(t, { OVERRIDE_COIN_BUDGET: '10', OVERRIDE_REASONING_CHARGES: '2' });
+  // An old ARBITER_COIN_BUDGET no longer reaches the wallet: games have no budget.
+  const g = await liveGame(t, { ARBITER_COIN_BUDGET: '10', ARBITER_REASONING_CHARGES: '2' });
   for (let i = 0; i < 2; i++) assert.equal((await g.post('interview', { character: 'momo', question: 'Did the keeper say yes?' })).status, 200);
   const r = await g.post('continue');
   assert.equal(r.status, 200);

@@ -68,7 +68,7 @@ test('splash_param_replays_it_and_the_big_screen_never_shows_it', async ({ page 
   await expect(page.locator('.board-screen')).toBeVisible();
   await expect(page.locator('#splash')).toHaveCount(0);
 
-  await page.evaluate(() => localStorage.setItem('override.splash', 'seen'));
+  await page.evaluate(() => localStorage.setItem('arbiter.splash', 'seen'));
   await page.goto('/');
   await expect(page.locator('#team-name')).toBeVisible();
   await page.goto('/?splash=1');

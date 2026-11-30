@@ -46,7 +46,7 @@ export function createAdmin({ token, monitor = null, tickMs = 1000, pageDir = ne
   if (typeof token !== 'string' || !token) throw new Error('An admin token is required.');
   // `token` is the admin password. A Bearer header or a signed cookie both open the panel.
   const key = adminKey(secret, token);
-  const COOKIE = 'override_admin';
+  const COOKIE = 'arbiter_admin';
   const TTL_MS = 12 * 60 * 60_000;
   const failures = new WindowCounter({ limit: 10, windowMs: 60_000 });
   // Bearer guesses get their own, wider window: scripts poll with the password and may hold a stale one.

@@ -135,7 +135,7 @@ test('editor: secrets and guard lines are editable, guard roles are not', () => 
 });
 
 const setup = (t, opts = {}) => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-ren2-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-ren2-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const make = () => new Investigations({ dataDir: dir, config: modelConfig({}), shuffle: ids => [...ids], ...opts });
   return { dir, make };

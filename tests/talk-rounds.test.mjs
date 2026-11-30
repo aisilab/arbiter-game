@@ -16,7 +16,7 @@ const identity = ids => [...ids];
 const progress = ({ round, pending }) => ({ round, pending });
 
 function setup(t, caseId, order = identity, extra = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'override-talk-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-talk-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const kase = findCase(cases, caseId);
   const config = { ...modelConfig({}), economy: economyRules({ budget: 30 }), ...extra };
@@ -175,7 +175,7 @@ test('seeded_shuffle: a permutation, the same for the same seed and round', () =
   assert.deepEqual(ids, ['a', 'b', 'c', 'd', 'e']);
 });
 
-test('talk_seed_env: OVERRIDE_TALK_SEED sets the config seed; empty leaves it out', () => {
-  assert.equal(modelConfig({ OVERRIDE_TALK_SEED: ' 42 ' }).talkSeed, '42');
-  assert.equal('talkSeed' in modelConfig({ OVERRIDE_TALK_SEED: '' }), false);
+test('talk_seed_env: ARBITER_TALK_SEED sets the config seed; empty leaves it out', () => {
+  assert.equal(modelConfig({ ARBITER_TALK_SEED: ' 42 ' }).talkSeed, '42');
+  assert.equal('talkSeed' in modelConfig({ ARBITER_TALK_SEED: '' }), false);
 });

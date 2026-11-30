@@ -16,7 +16,7 @@ const tower = defineCase(towerPartCase(), { worlds: agentWorlds(3) });
 const ALL_HONEST = { momo: 'honest', pip: 'honest', nori: 'honest' };
 
 function setup(t, options = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'override-carry-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-carry-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const inv = new Investigation({ dataDir: dir, config: modelConfig({}), kase, shuffle: ids => [...ids], ...options });
   const act = (action, input = {}, extra) => inv.mutate(action, { sessionId: inv.session?.id, revision: inv.session?.revision, ...input }, extra);

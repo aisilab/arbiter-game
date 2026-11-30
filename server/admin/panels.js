@@ -1,4 +1,4 @@
-const KEY = 'override.admin.collapsed';
+const KEY = 'arbiter.admin.collapsed';
 
 function readCollapsed(storage) {
   try {

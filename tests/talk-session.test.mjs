@@ -46,7 +46,7 @@ const same = ids => [...ids];
 // identity cast: xa is the traveller
 
 function setup(t, options = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'override-talk-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-talk-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const investigation = new Investigation({ dataDir: dir, config: rehearsal, kase, shuffle: same, ...options });
   const act = (action, input = {}) => investigation.mutate(action, { sessionId: investigation.session?.id, revision: investigation.session?.revision, ...input });
@@ -286,7 +286,7 @@ test('replay_restores_talk', async t => {
 });
 
 test('disk replay through Investigations keeps the talk view', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-talk-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-talk-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const make = () => new Investigations({ dataDir: dir, config: rehearsal, cases: [kase], shuffle: same });
   const one = make();
@@ -356,7 +356,7 @@ test('the smallest coin budget still lets every topic be asked, so the case stay
 });
 
 test('non_talk_cases_unchanged', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-talk-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-talk-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const inv = new Investigation({ dataDir: dir, config: rehearsal, kase: banana, shuffle: same });
   const act = (a, i = {}) => inv.mutate(a, { sessionId: inv.session?.id, revision: inv.session?.revision, ...i });

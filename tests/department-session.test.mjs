@@ -19,7 +19,7 @@ const config = modelConfig({});
 const same = ids => [...ids];
 
 function setup(t, kase = withEv, dir = null) {
-  dir ??= mkdtempSync(join(tmpdir(), 'override-test-'));
+  dir ??= mkdtempSync(join(tmpdir(), 'arbiter-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const inv = new Investigation({ dataDir: dir, config, kase, shuffle: same });
   const act = (action, input = {}) => inv.mutate(action, { sessionId: inv.session?.id, revision: inv.session?.revision, ...input });

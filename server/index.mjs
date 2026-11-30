@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
+import { withLegacyEnv, legacyWarning } from './env.mjs';
 import { fileURLToPath } from 'node:url';
 import { Investigations, RequestError } from './session.mjs';
 import { buildMessages, modelConfig } from './interviews.mjs';
@@ -85,7 +86,7 @@ export function createApp({ investigations, accessCode = '', secret = randomByte
   };
   // Creating teams is the costly act; joining one is free. Only creations count.
   const newTeams = new WindowCounter({ limit: 200, windowMs: 60_000 });
-  const validToken = req => !accessCode || verifyToken(secret, cookie(req, 'override_access'), Date.now());
+  const validToken = req => !accessCode || verifyToken(secret, cookie(req, 'arbiter_access'), Date.now());
   const json = sendJson;
 
   return createServer(async (req, res) => {
@@ -122,14 +123,14 @@ export function createApp({ investigations, accessCode = '', secret = randomByte
             failures.add(ip, now);
             throw new RequestError(401, 'That access code is not correct.');
           }
-          setCookie(req, res, 'override_access', signToken(secret, now + TOKEN_MS));
+          setCookie(req, res, 'arbiter_access', signToken(secret, now + TOKEN_MS));
           return json(res, 200, { authorized: true });
         }
         if (!validToken(req)) throw new RequestError(401, 'Enter the demo access code to continue.');
         // Each browser owns one investigation through its session cookie.
         // A known team cookie wins: the team owns the session. A stale one means no team.
-        const team = teams.find(cookie(req, 'override_team'));
-        const sessionId = team ? team.sessionId : cookie(req, 'override_session');
+        const team = teams.find(cookie(req, 'arbiter_team'));
+        const sessionId = team ? team.sessionId : cookie(req, 'arbiter_session');
         if (url.pathname === '/api/team' && req.method === 'GET') return json(res, 200, { team: team ? { name: team.name } : null });
         if (url.pathname === '/api/team' && req.method === 'POST') {
           const ip = clientAddress(req, trustProxy);
@@ -138,7 +139,7 @@ export function createApp({ investigations, accessCode = '', secret = randomByte
           const joined = teams.join(input.name, input.consent);
           if (joined.taken) return json(res, 409, { error: `A team called ${joined.taken} is already playing. Pick another name.`, taken: joined.taken });
           if (joined.created) newTeams.add(ip, now);
-          setCookie(req, res, 'override_team', joined.team.id);
+          setCookie(req, res, 'arbiter_team', joined.team.id);
           return json(res, 200, { team: { name: joined.team.name }, created: joined.created });
         }
         if (url.pathname === '/api/leaderboard' && req.method === 'GET') {
@@ -156,7 +157,7 @@ export function createApp({ investigations, accessCode = '', secret = randomByte
         if (url.pathname === '/api/state' && req.method === 'GET') return json(res, 200, investigations.view(sessionId));
         if (url.pathname === '/api/events' && req.method === 'GET') {
           const body = investigations.export(sessionId);
-          res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="override-${sessionId}.jsonl"` });
+          res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="arbiter-${sessionId}.jsonl"` });
           return res.end(body);
         }
         if (url.pathname === '/api/switch' && req.method === 'POST') {
@@ -165,7 +166,7 @@ export function createApp({ investigations, accessCode = '', secret = randomByte
           if (!team) {
             // No team: the same as a reset into that case.
             const view = await investigations.mutate(sessionId, 'reset', { ...input, caseId: input.caseId }, { team: null });
-            if (view.session.id !== sessionId) setCookie(req, res, 'override_session', view.session.id);
+            if (view.session.id !== sessionId) setCookie(req, res, 'arbiter_session', view.session.id);
             return json(res, 200, view);
           }
           if (!investigations.catalog().some(c => c.id === input.caseId)) throw new RequestError(400, 'Unknown case.');
@@ -211,7 +212,7 @@ export function createApp({ investigations, accessCode = '', secret = randomByte
           }
           const view = await investigations.mutate(sessionId, name, input, { team: team ? { id: team.id, name: team.name } : null });
           if (team) teams.attach(team.id, view.session.id, view.session.caseId);
-          else if (view.session.id !== sessionId) setCookie(req, res, 'override_session', view.session.id);
+          else if (view.session.id !== sessionId) setCookie(req, res, 'arbiter_session', view.session.id);
           return json(res, 200, view);
         }
         throw new RequestError(404, 'Unknown endpoint.');
@@ -229,7 +230,7 @@ export function createApp({ investigations, accessCode = '', secret = randomByte
 }
 
 function appVersion(env) {
-  if (env.OVERRIDE_APP_COMMIT) return { appCommit: env.OVERRIDE_APP_COMMIT, appDirty: null };
+  if (env.ARBITER_APP_COMMIT) return { appCommit: env.ARBITER_APP_COMMIT, appDirty: null };
   try {
     const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     return { appCommit: git('rev-parse', 'HEAD'), appDirty: git('status', '--porcelain').length > 0 };
@@ -238,41 +239,41 @@ function appVersion(env) {
 
 // Dev tools expose draft cases to the catalog and to start/reset. Never in production.
 function devTools(env) {
-  const wanted = env.OVERRIDE_DEV_TOOLS === '1';
+  const wanted = env.ARBITER_DEV_TOOLS === '1';
   if (wanted && env.NODE_ENV === 'production') { console.log('Dev tools are off in production.'); return false; }
   if (!wanted) return false;
-  const seconds = Number(env.OVERRIDE_DEADLINE_SECONDS);
+  const seconds = Number(env.ARBITER_DEADLINE_SECONDS);
   return Number.isInteger(seconds) && seconds > 0 ? { deadlineSeconds: seconds } : {};
 }
 
 const sleep = ms => new Promise(resolve => { setTimeout(resolve, ms).unref(); });
 
-// One password opens the admin panel. OVERRIDE_ADMIN_TOKEN is the old name and still works.
-// The admin port has its own switch: OVERRIDE_TRUST_PROXY is for the public player tunnel and must not make the admin limiter trust client-supplied address headers.
+// One password opens the admin panel. ARBITER_ADMIN_TOKEN is the old name and still works.
+// The admin port has its own switch: ARBITER_TRUST_PROXY is for the public player tunnel and must not make the admin limiter trust client-supplied address headers.
 export function adminTrustProxy(env) {
-  return ['1', 'true'].includes(String(env.OVERRIDE_ADMIN_TRUST_PROXY).toLowerCase());
+  return ['1', 'true'].includes(String(env.ARBITER_ADMIN_TRUST_PROXY).toLowerCase());
 }
 
 export function adminSecret(env) {
-  const pw = String(env.OVERRIDE_ADMIN_PASSWORD ?? '');
-  const old = String(env.OVERRIDE_ADMIN_TOKEN ?? '');
+  const pw = String(env.ARBITER_ADMIN_PASSWORD ?? '');
+  const old = String(env.ARBITER_ADMIN_TOKEN ?? '');
   const warnings = [];
-  if (pw && old && pw !== old) throw new Error('OVERRIDE_ADMIN_PASSWORD and OVERRIDE_ADMIN_TOKEN differ; set only OVERRIDE_ADMIN_PASSWORD.');
-  if (!pw && old) warnings.push('OVERRIDE_ADMIN_TOKEN is deprecated; use OVERRIDE_ADMIN_PASSWORD.');
-  if (String(env.OVERRIDE_MAKER_TOKENS ?? '').trim()) warnings.push('OVERRIDE_MAKER_TOKENS is ignored: one admin password opens the admin panel.');
-  for (const name of ['OVERRIDE_COIN_BUDGET', 'OVERRIDE_REASONING_CHARGES']) if (String(env[name] ?? '').trim()) warnings.push(`${name} is ignored: games have no coin budget and fixed tool charges.`);
+  if (pw && old && pw !== old) throw new Error('ARBITER_ADMIN_PASSWORD and ARBITER_ADMIN_TOKEN differ; set only ARBITER_ADMIN_PASSWORD.');
+  if (!pw && old) warnings.push('ARBITER_ADMIN_TOKEN is deprecated; use ARBITER_ADMIN_PASSWORD.');
+  if (String(env.ARBITER_MAKER_TOKENS ?? '').trim()) warnings.push('ARBITER_MAKER_TOKENS is ignored: one admin password opens the admin panel.');
+  for (const name of ['ARBITER_COIN_BUDGET', 'ARBITER_REASONING_CHARGES']) if (String(env[name] ?? '').trim()) warnings.push(`${name} is ignored: games have no coin budget and fixed tool charges.`);
   return { password: pw || old || null, warnings };
 }
 
-// OVERRIDE_ADMIN_HOSTS: extra Host names the admin listener accepts, for a tunnel.
+// ARBITER_ADMIN_HOSTS: extra Host names the admin listener accepts, for a tunnel.
 export function adminHosts(env) {
-  return String(env.OVERRIDE_ADMIN_HOSTS ?? '').split(',').map(h => h.trim().toLowerCase()).filter(Boolean);
+  return String(env.ARBITER_ADMIN_HOSTS ?? '').split(',').map(h => h.trim().toLowerCase()).filter(Boolean);
 }
 
-// OVERRIDE_ADMIN_HOST: the address the admin listener binds. Loopback unless set; a container sets 0.0.0.0
+// ARBITER_ADMIN_HOST: the address the admin listener binds. Loopback unless set; a container sets 0.0.0.0
 // and publishes the port on the host's loopback only.
 export function adminListenHost(env) {
-  return String(env.OVERRIDE_ADMIN_HOST ?? '').trim() || '127.0.0.1';
+  return String(env.ARBITER_ADMIN_HOST ?? '').trim() || '127.0.0.1';
 }
 
 // The admin page puts this in an href: only an http(s) origin and path survive, never javascript: or credentials.
@@ -280,18 +281,22 @@ export function boardUrlOf(base, port) {
   const raw = String(base ?? '').trim();
   if (raw) {
     let u;
-    try { u = new URL(raw); } catch { throw new Error('OVERRIDE_PUBLIC_URL must be an http or https URL.'); }
-    if ((u.protocol !== 'http:' && u.protocol !== 'https:') || u.username || u.password) throw new Error('OVERRIDE_PUBLIC_URL must be an http or https URL.');
+    try { u = new URL(raw); } catch { throw new Error('ARBITER_PUBLIC_URL must be an http or https URL.'); }
+    if ((u.protocol !== 'http:' && u.protocol !== 'https:') || u.username || u.password) throw new Error('ARBITER_PUBLIC_URL must be an http or https URL.');
     return `${u.origin}${u.pathname.replace(/\/+$/, '')}/?view=board`;
   }
   return `http://127.0.0.1:${port ?? 3001}/?view=board`;
 }
 
-export async function startServer(env = process.env, { publicDir = resolve(root, 'dist') } = {}) {
+export async function startServer(rawEnv = process.env, { publicDir = resolve(root, 'dist') } = {}) {
+  const mapped = withLegacyEnv(rawEnv);
+  const env = mapped.env;
+  const warning = legacyWarning(mapped);
+  if (warning) console.warn(warning);
   const config = modelConfig(env);
   config.economy = economyRules();
-  const envName = env.OVERRIDE_ENV || 'live';
-  const dataDir = resolve(env.OVERRIDE_DATA_DIR || resolve(root, 'data'), envName);
+  const envName = env.ARBITER_ENV || 'live';
+  const dataDir = resolve(env.ARBITER_DATA_DIR || resolve(root, 'data'), envName);
   const paths = dataPaths(dataDir);
   const registry = new Registry();
   const metrics = createGameMetrics(registry);
@@ -318,7 +323,7 @@ export async function startServer(env = process.env, { publicDir = resolve(root,
   }) : null;
   const adminAuth = adminSecret(env);
   for (const w of adminAuth.warnings) console.warn(w);
-  const contentDir = resolve(env.OVERRIDE_CONTENT_DIR || join(root, 'content'));
+  const contentDir = resolve(env.ARBITER_CONTENT_DIR || join(root, 'content'));
   const uiDefaults = loadUiDefaults(join(root, 'client', 'text'));
   const content = createContentStore({ cases, dataDir: paths.root, contentDir, uiDefaults, worlds });
   const investigations = new Investigations({
@@ -366,13 +371,13 @@ export async function startServer(env = process.env, { publicDir = resolve(root,
     tickTimer.unref();
   }
 
-  let secret = env.OVERRIDE_SECRET;
+  let secret = env.ARBITER_SECRET;
   if (!secret) {
     secret = randomBytes(32).toString('hex');
-    console.warn('OVERRIDE_SECRET is not set: sign-ins will not survive a restart.');
+    console.warn('ARBITER_SECRET is not set: sign-ins will not survive a restart.');
   }
-  const trustProxy = ['1', 'true'].includes(String(env.OVERRIDE_TRUST_PROXY).toLowerCase());
-  server = createApp({ investigations, accessCode: env.OVERRIDE_ACCESS_CODE || '', secret, trustProxy, staticFiles: loadStatic(publicDir), metrics, onHeartbeat: (tab, sid) => monitor?.heartbeat(tab, sid), teams, leaderboard: board, text: () => content.uiText?.() ?? {}, queueDepth: () => router?.snapshot().queued ?? 0 });
+  const trustProxy = ['1', 'true'].includes(String(env.ARBITER_TRUST_PROXY).toLowerCase());
+  server = createApp({ investigations, accessCode: env.ARBITER_ACCESS_CODE || '', secret, trustProxy, staticFiles: loadStatic(publicDir), metrics, onHeartbeat: (tab, sid) => monitor?.heartbeat(tab, sid), teams, leaderboard: board, text: () => content.uiText?.() ?? {}, queueDepth: () => router?.snapshot().queued ?? 0 });
   // Headers and bodies arrive fast; answers take up to 60 s. Keep-alive outlives a proxy's idle timeout.
   server.headersTimeout = 20_000;
   server.requestTimeout = 40_000;
@@ -391,7 +396,7 @@ export async function startServer(env = process.env, { publicDir = resolve(root,
         return buildMessages(probeCase, { cast, interviews: Object.fromEntries(probeCase.characters.map(c => [c.id, []])) }, probeCharacter.id, probeQuestion);
       };
       admin = createAdmin({
-        boardUrl: boardUrlOf(env.OVERRIDE_PUBLIC_URL, server.address()?.port),
+        boardUrl: boardUrlOf(env.ARBITER_PUBLIC_URL, server.address()?.port),
         trustProxy: adminTrustProxy(env), token: adminAuth.password, secret, monitor, router, investigations, registry, dataDir,
         content, allowedHosts: adminHosts(env), probeMessages,
         readSystem: () => [...systemRing], onSystem,
@@ -408,7 +413,7 @@ export async function startServer(env = process.env, { publicDir = resolve(root,
       });
       const adminHost = adminListenHost(env);
       if (!['127.0.0.1', 'localhost', '::1'].includes(adminHost)) console.warn(`The admin listener binds ${adminHost}. Publish its port on a loopback address only.`);
-      await new Promise((resolve, reject) => { admin.once('error', reject); admin.listen(integerEnv(env.OVERRIDE_ADMIN_PORT, 3002, 'OVERRIDE_ADMIN_PORT'), adminHost, resolve); });
+      await new Promise((resolve, reject) => { admin.once('error', reject); admin.listen(integerEnv(env.ARBITER_ADMIN_PORT, 3002, 'ARBITER_ADMIN_PORT'), adminHost, resolve); });
     }
   }
   } catch (error) { abort(error); }

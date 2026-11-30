@@ -1,8 +1,8 @@
 import { createHash, createHmac } from 'node:crypto';
 import { safeEqual } from './http-util.mjs';
 
-export const PLAYER_PURPOSE = 'override-session-v1';
-export const ADMIN_PURPOSE = 'override-admin-v1';
+export const PLAYER_PURPOSE = 'arbiter-session-v1';
+export const ADMIN_PURPOSE = 'arbiter-admin-v1';
 
 // Domain-separated so the same secret can't forge MACs for other uses.
 const mac = (secret, text, purpose) => createHmac('sha256', secret).update(`${purpose}:${text}`).digest('hex');

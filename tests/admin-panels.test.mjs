@@ -31,7 +31,7 @@ test('toggle_writes_full_list', () => {
   const { health, records, writes } = setup('["health"]');
   health.open = false;
   records.fire(false);
-  assert.deepEqual(writes.at(-1), ['override.admin.collapsed', '["health","records"]']);
+  assert.deepEqual(writes.at(-1), ['arbiter.admin.collapsed', '["health","records"]']);
 });
 test('bad_json_ignored', () => {
   const { health, records } = setup('{oops');

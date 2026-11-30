@@ -50,15 +50,15 @@ const control = createServer((req, res) => {
 await new Promise(done => control.listen(CTL_PORT, '127.0.0.1', done));
 
 const dist = resolve(root, 'dist');
-// A developer shell must not leak in: blank every knob that could aim the server at a real provider (OVERRIDE_ENDPOINTS wins over the base URL)
+// A developer shell must not leak in: blank every knob that could aim the server at a real provider (ARBITER_ENDPOINTS wins over the base URL)
 // or change the streaming, timeout or deadline behavior the specs depend on.
-const blanked = Object.fromEntries(['OVERRIDE_ENDPOINTS', 'OVERRIDE_LLM_REASONING_EFFORT', 'OVERRIDE_LLM_MAX_COMPLETION_TOKENS', 'OVERRIDE_LLM_TIMEOUT_MS', 'OVERRIDE_LLM_MAX_IN_FLIGHT',
-  'OVERRIDE_LLM_FAILOVER_FAILURES', 'OVERRIDE_LLM_FAILOVER_WINDOW_MS', 'OVERRIDE_TALK_SEED', 'OVERRIDE_DEADLINE_SECONDS'].map(name => [name, '']));
+const blanked = Object.fromEntries(['ARBITER_ENDPOINTS', 'ARBITER_LLM_REASONING_EFFORT', 'ARBITER_LLM_MAX_COMPLETION_TOKENS', 'ARBITER_LLM_TIMEOUT_MS', 'ARBITER_LLM_MAX_IN_FLIGHT',
+  'ARBITER_LLM_FAILOVER_FAILURES', 'ARBITER_LLM_FAILOVER_WINDOW_MS', 'ARBITER_TALK_SEED', 'ARBITER_DEADLINE_SECONDS'].map(name => [name, '']));
 const running = await startServer({
   ...process.env,
-  ...blanked, OVERRIDE_LLM_STREAM: '1',
-  PORT: String(GAME_PORT), HOST: '127.0.0.1', OVERRIDE_ACCESS_CODE: '',
-  OVERRIDE_LLM_API_KEY: 'stream-e2e-key', OVERRIDE_LLM_MODEL: 'mock-model', OVERRIDE_LLM_BASE_URL: `http://127.0.0.1:${front.address().port}/v1`,
+  ...blanked, ARBITER_LLM_STREAM: '1',
+  PORT: String(GAME_PORT), HOST: '127.0.0.1', ARBITER_ACCESS_CODE: '',
+  ARBITER_LLM_API_KEY: 'stream-e2e-key', ARBITER_LLM_MODEL: 'mock-model', ARBITER_LLM_BASE_URL: `http://127.0.0.1:${front.address().port}/v1`,
 }, { publicDir: existsSync(resolve(dist, 'index.html')) ? dist : null });
 
 let closing = null;

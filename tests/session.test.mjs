@@ -25,7 +25,7 @@ const ALL_HONEST = { momo: 'honest', pip: 'honest', nori: 'honest' };
 const config = modelConfig({});
 
 function setup(t, options = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'override-test-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const investigation = new Investigation({ dataDir: dir, config, kase, shuffle: same, ...options });
   const act = (action, input = {}) => investigation.mutate(action, { sessionId: investigation.session?.id, revision: investigation.session?.revision, ...input });
@@ -33,7 +33,7 @@ function setup(t, options = {}) {
 }
 
 function fleet(t, options = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'override-test-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-test-'));
   t.after(() => { setWriteObserver(null); rmSync(dir, { recursive: true, force: true }); });
   const games = new Investigations({ dataDir: dir, config, cases: kases, shuffle: same, ...options });
   const act = async (id, action, input = {}) => {

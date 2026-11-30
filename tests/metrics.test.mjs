@@ -6,7 +6,7 @@ import { Registry, bindCollectors, createGameMetrics, observeGameEvent, observeL
 
 // Fakes return the producers' e.g. values; SUPERLITE_REAL=1 swaps in the real router and sessions.
 async function sources(t) {
-  const dataDir = mkdtempSync(`${tmpdir()}/override-test-`);
+  const dataDir = mkdtempSync(`${tmpdir()}/arbiter-test-`);
   t.after(() => rmSync(dataDir, { recursive: true, force: true }));
   if (process.env.SUPERLITE_REAL === '1') {
     const [{ LlmRouter }, { Investigations }, { modelConfig }] = await Promise.all([import('../server/llm.mjs'), import('../server/session.mjs'), import('../server/interviews.mjs')]);
@@ -84,14 +84,14 @@ test('createGameMetrics and the observers update the documented series', () => {
   observeWrite(m, { kind: 'trace', durationMs: 4, ok: false });
   const out = r.render();
   for (const line of [
-    'override_llm_failovers_total{from="a",to="b",reason="auto"} 1',
-    'override_llm_failures_total{endpoint="a",reason="request_failed"} 1',
-    'override_llm_semantic_retries_total{reason="empty_or_invalid_answer"} 1',
-    'override_llm_request_duration_seconds_count{endpoint="a"} 2',
-    'override_sessions_started_total 1', 'override_sessions_completed_total 1',
-    'override_log_write_failures_total{kind="trace"} 1',
-    'override_log_write_duration_seconds_count{kind="session"} 1',
-    'override_static_bytes_total 0',
+    'arbiter_llm_failovers_total{from="a",to="b",reason="auto"} 1',
+    'arbiter_llm_failures_total{endpoint="a",reason="request_failed"} 1',
+    'arbiter_llm_semantic_retries_total{reason="empty_or_invalid_answer"} 1',
+    'arbiter_llm_request_duration_seconds_count{endpoint="a"} 2',
+    'arbiter_sessions_started_total 1', 'arbiter_sessions_completed_total 1',
+    'arbiter_log_write_failures_total{kind="trace"} 1',
+    'arbiter_log_write_duration_seconds_count{kind="session"} 1',
+    'arbiter_static_bytes_total 0',
   ]) assert.ok(out.includes(`${line}\n`), line);
 });
 
@@ -101,14 +101,14 @@ test('collectors_from_sources and valid_exposition', async t => {
   bindCollectors(r, await sources(t));
   const out = r.render();
   if (process.env.SUPERLITE_REAL !== '1') {
-    assert.ok(out.includes('override_llm_active_endpoint{endpoint="a"} 1\n'));
-    assert.ok(out.includes('override_sessions_by_stage{stage="verdict"} 1\n'));
-    assert.ok(out.includes('override_sessions_active 2\n'));
+    assert.ok(out.includes('arbiter_llm_active_endpoint{endpoint="a"} 1\n'));
+    assert.ok(out.includes('arbiter_sessions_by_stage{stage="verdict"} 1\n'));
+    assert.ok(out.includes('arbiter_sessions_active 2\n'));
   }
-  assert.ok(out.includes('override_llm_in_flight{endpoint="a"} 0\n'));
-  assert.ok(out.includes('override_llm_pinned 0\n'));
-  assert.match(out, /^override_disk_free_bytes [0-9.e+]+$/m);
-  for (const name of ['event_loop_delay_p99_seconds', 'resident_memory_bytes', 'heap_used_bytes']) assert.match(out, new RegExp(`^override_process_${name} `, 'm'));
+  assert.ok(out.includes('arbiter_llm_in_flight{endpoint="a"} 0\n'));
+  assert.ok(out.includes('arbiter_llm_pinned 0\n'));
+  assert.match(out, /^arbiter_disk_free_bytes [0-9.e+]+$/m);
+  for (const name of ['event_loop_delay_p99_seconds', 'resident_memory_bytes', 'heap_used_bytes']) assert.match(out, new RegExp(`^arbiter_process_${name} `, 'm'));
   const sample = /^[a-z_:][a-z0-9_:]*(\{.*\})? -?[0-9.e+Inf-]+$/;
   for (const line of out.trim().split('\n')) if (!line.startsWith('#')) assert.match(line, sample);
 });
@@ -117,10 +117,10 @@ test('bindCollectors tolerates a missing router and sessions', async t => {
   const r = new Registry();
   bindCollectors(r, { router: null, investigations: null, dataDir: (await sources(t)).dataDir });
   const out = r.render();
-  assert.doesNotMatch(out, /^override_llm_active_endpoint\{/m);
-  assert.doesNotMatch(out, /^override_llm_in_flight\{/m);
-  assert.doesNotMatch(out, /^override_llm_pinned /m);
-  assert.match(out, /^override_process_heap_used_bytes /m);
+  assert.doesNotMatch(out, /^arbiter_llm_active_endpoint\{/m);
+  assert.doesNotMatch(out, /^arbiter_llm_in_flight\{/m);
+  assert.doesNotMatch(out, /^arbiter_llm_pinned /m);
+  assert.match(out, /^arbiter_process_heap_used_bytes /m);
 });
 
 test('a failing collector does not break the scrape', () => {

@@ -90,7 +90,7 @@ test('reset session starts the current case over', async ({ page }) => {
 });
 
 test('a malformed solved list in storage does not break the page', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('override.solved', '{}'));
+  await page.addInitScript(() => localStorage.setItem('arbiter.solved', '{}'));
   await page.goto('/');
   await expect(page.locator('#begin-button')).toHaveText('Let’s investigate');
   await expect(page.locator('.case-chip.solved')).toHaveCount(0);

@@ -1,6 +1,6 @@
 // Light/dark theme for the admin pages. Classic script, loaded in <head> before the stylesheets.
 (function () {
-  var KEY = 'override.admin.theme';
+  var KEY = 'arbiter.admin.theme';
   var root = document.documentElement;
   var theme = 'dark';
   try { if (localStorage.getItem(KEY) === 'light') theme = 'light'; } catch (e) {}

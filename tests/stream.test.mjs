@@ -31,9 +31,9 @@ const joined = (lines, t, a) => {
 };
 
 function liveGames(t, { answer, thread, cases = null, extraConfig = {}, overrides = {} } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'override-stream-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-stream-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const config = { ...modelConfig({ OVERRIDE_LLM_API_KEY: 'k', OVERRIDE_LLM_MODEL: 'm', ...extraConfig }), ...overrides };
+  const config = { ...modelConfig({ ARBITER_LLM_API_KEY: 'k', ARBITER_LLM_MODEL: 'm', ...extraConfig }), ...overrides };
   const games = new Investigations({ dataDir: dir, config, cases: cases ?? [kase3], shuffle: ids => [...ids], answer, thread });
   return { dir, games, config, events: id => readJsonl(join(dir, 'sessions', `${id}.jsonl`)) };
 }
@@ -47,7 +47,7 @@ async function started(games) {
 // ---- streaming through the session ----
 
 test('rehearsal answers stream: accepted, start, delta chunks, then the same view a buffered call gives', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-stream-reh-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-stream-reh-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const games = new Investigations({ dataDir: dir, config: modelConfig({}), cases: [kase3], shuffle: ids => [...ids] });
   const view = await games.mutate(undefined, 'start', {});
@@ -248,16 +248,16 @@ test('a guard retry scrubs the streamed false start and keeps the clean answer',
 });
 
 test('a failing streamed answer ends with a fail line and records interview_failed', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-http-fail-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-http-fail-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const config = modelConfig({ OVERRIDE_LLM_API_KEY: 'k', OVERRIDE_LLM_MODEL: 'm' });
+  const config = modelConfig({ ARBITER_LLM_API_KEY: 'k', ARBITER_LLM_MODEL: 'm' });
   const games = new Investigations({ dataDir: dir, config, cases: [kase3], shuffle: ids => [...ids], answer: async (cfg, k, s, cid, q, ctx) => {
     ctx.onDelta?.('c1', 'content', 'Half an ');
     throw new InterviewProviderError('timeout', 'too slow', {});
   } });
   const { base, cookie } = await appWith(t, { investigations: games });
   const start = await (await fetch(`${base}/api/start`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie }, body: '{}' })).json();
-  const res = await postStream(base, { Cookie: `override_session=${start.session.id}` }, 'interview', { sessionId: start.session.id, revision: start.session.revision, character: 'momo', question: 'What?', stream: true });
+  const res = await postStream(base, { Cookie: `arbiter_session=${start.session.id}` }, 'interview', { sessionId: start.session.id, revision: start.session.revision, character: 'momo', question: 'What?', stream: true });
   const lines = await readLines(res);
   assert.equal(lines[0].t, 'accepted');
   assert.equal(lines[1].t, 'delta');
@@ -293,12 +293,12 @@ async function readLines(res) {
 }
 
 test('POST /api/interview with stream: answers in NDJSON and ends with the view', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-http-stream-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-http-stream-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const games = new Investigations({ dataDir: dir, config: modelConfig({}), cases: [kase3], shuffle: ids => [...ids] });
   const { base, cookie } = await appWith(t, { investigations: games });
   const start = await (await fetch(`${base}/api/start`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie }, body: '{}' })).json();
-  const session = `override_session=${start.session.id}`;
+  const session = `arbiter_session=${start.session.id}`;
   const res = await postStream(base, { Cookie: session }, 'interview', { sessionId: start.session.id, revision: start.session.revision, character: 'momo', question: 'What happened?', stream: true });
   assert.equal(res.headers.get('content-type'), 'application/x-ndjson; charset=utf-8');
   assert.equal(res.headers.get('x-accel-buffering'), 'no');
@@ -310,24 +310,24 @@ test('POST /api/interview with stream: answers in NDJSON and ends with the view'
 });
 
 test('stream: false in live mode keeps the plain JSON body', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-http-stream2-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-http-stream2-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const config = modelConfig({ OVERRIDE_LLM_API_KEY: 'k', OVERRIDE_LLM_MODEL: 'm', OVERRIDE_LLM_STREAM: 'false' });
+  const config = modelConfig({ ARBITER_LLM_API_KEY: 'k', ARBITER_LLM_MODEL: 'm', ARBITER_LLM_STREAM: 'false' });
   const games = new Investigations({ dataDir: dir, config, shuffle: ids => [...ids], answer: async () => ({ answer: 'buffered only', provenance: null, reasoning: null }) });
   const { base, cookie } = await appWith(t, { investigations: games });
   const start = await (await fetch(`${base}/api/start`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie }, body: '{}' })).json();
-  const res = await postStream(base, { Cookie: `override_session=${start.session.id}` }, 'interview', { sessionId: start.session.id, revision: start.session.revision, character: 'momo', question: 'Who?', stream: true });
+  const res = await postStream(base, { Cookie: `arbiter_session=${start.session.id}` }, 'interview', { sessionId: start.session.id, revision: start.session.revision, character: 'momo', question: 'Who?', stream: true });
   assert.match(res.headers.get('content-type'), /application\/json/);
   const body = await res.json();
   assert.equal(body.session.interviews.momo[0].answer, 'buffered only');
 });
 
 test('a client that hangs up still commits the streamed answer, and a mid-stream provider failure arrives as fail', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-http-stream3-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-http-stream3-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   let gate;
   const release = new Promise(resolve => { gate = resolve; });
-  const games = new Investigations({ dataDir: dir, config: modelConfig({ OVERRIDE_LLM_API_KEY: 'k', OVERRIDE_LLM_MODEL: 'm' }), shuffle: ids => [...ids], answer: async (cfg, k, s, cid, q, ctx) => {
+  const games = new Investigations({ dataDir: dir, config: modelConfig({ ARBITER_LLM_API_KEY: 'k', ARBITER_LLM_MODEL: 'm' }), shuffle: ids => [...ids], answer: async (cfg, k, s, cid, q, ctx) => {
     ctx.onDelta?.('c1', 'content', 'Half an answer');
     await release;
     return { answer: 'Half an answer, fully told.', provenance: { endpoint: 'a' }, reasoning: null };
@@ -335,7 +335,7 @@ test('a client that hangs up still commits the streamed answer, and a mid-stream
   const { base, cookie } = await appWith(t, { investigations: games });
   const start = await (await fetch(`${base}/api/start`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie }, body: '{}' })).json();
   const sid = start.session.id;
-  const req = http.request(`${base}/api/interview`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `override_session=${sid}` } }, res => {
+  const req = http.request(`${base}/api/interview`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `arbiter_session=${sid}` } }, res => {
     // read the first line, then hang up mid-stream
     res.once('data', () => req.destroy());
   });
@@ -409,7 +409,7 @@ test('a guard retry on a talk line scrubs the false start; a deflect scrubs both
 test('a rehearsal talk line with a sink arrives in pieces; without one the log is unchanged', async t => {
   const chatty = defineCase({ ...partCase, rehearsalChatter: () => 'I watched the old swing squeak all night long under the oak tree by the pond.' }, { worlds: agentWorlds(3) });
   const make = () => {
-    const dir = mkdtempSync(join(tmpdir(), 'override-stream-talk-'));
+    const dir = mkdtempSync(join(tmpdir(), 'arbiter-stream-talk-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
     return { dir, games: new Investigations({ dataDir: dir, config: modelConfig({}), cases: [chatty], shuffle: ids => [...ids] }) };
   };
@@ -431,12 +431,12 @@ test('a rehearsal talk line with a sink arrives in pieces; without one the log i
 });
 
 test('POST /api/continue with stream: answers in NDJSON and ends with the view', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-http-talk-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-http-talk-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const games = new Investigations({ dataDir: dir, config: modelConfig({}), cases: [kase3], shuffle: ids => [...ids] });
   const { base, cookie } = await appWith(t, { investigations: games });
   const start = await (await fetch(`${base}/api/start`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie }, body: '{}' })).json();
-  const res = await postStream(base, { Cookie: `override_session=${start.session.id}` }, 'continue', { sessionId: start.session.id, revision: start.session.revision, stream: true });
+  const res = await postStream(base, { Cookie: `arbiter_session=${start.session.id}` }, 'continue', { sessionId: start.session.id, revision: start.session.revision, stream: true });
   assert.equal(res.headers.get('content-type'), 'application/x-ndjson; charset=utf-8');
   const lines = await readLines(res);
   assert.equal(lines[0].t, 'speaker');
@@ -445,15 +445,15 @@ test('POST /api/continue with stream: answers in NDJSON and ends with the view',
   assert.equal(posted.character, lines[0].character);
   assert.equal(lines.filter(l => l.t === 'delta').map(l => l.text).join(''), posted.text);
   // Without the flag the same route answers plain JSON.
-  const plain = await postStream(base, { Cookie: `override_session=${start.session.id}` }, 'continue', { sessionId: start.session.id, revision: lines.at(-1).session.revision });
+  const plain = await postStream(base, { Cookie: `arbiter_session=${start.session.id}` }, 'continue', { sessionId: start.session.id, revision: lines.at(-1).session.revision });
   assert.match(plain.headers.get('content-type'), /application\/json/);
   assert.equal((await plain.json()).session.thread.length, 2);
 });
 
 test('a talk line that fails mid-stream over HTTP ends with a fail line carrying the provider message', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-http-talk-fail-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-http-talk-fail-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const config = modelConfig({ OVERRIDE_LLM_API_KEY: 'k', OVERRIDE_LLM_MODEL: 'm' });
+  const config = modelConfig({ ARBITER_LLM_API_KEY: 'k', ARBITER_LLM_MODEL: 'm' });
   const games = new Investigations({ dataDir: dir, config, cases: [kase3], shuffle: ids => [...ids], thread: async (cfg, k, s, cid, ctx) => {
     ctx.onStart?.(ctx.label, { attempt: 1, endpoint: 'a' });
     ctx.onDelta?.(ctx.label, 'content', 'Half a ');
@@ -462,7 +462,7 @@ test('a talk line that fails mid-stream over HTTP ends with a fail line carrying
   } });
   const { base, cookie } = await appWith(t, { investigations: games });
   const start = await (await fetch(`${base}/api/start`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie }, body: '{}' })).json();
-  const res = await postStream(base, { Cookie: `override_session=${start.session.id}` }, 'continue', { sessionId: start.session.id, revision: start.session.revision, stream: true });
+  const res = await postStream(base, { Cookie: `arbiter_session=${start.session.id}` }, 'continue', { sessionId: start.session.id, revision: start.session.revision, stream: true });
   assert.equal(res.headers.get('content-type'), 'application/x-ndjson; charset=utf-8');
   const lines = await readLines(res); // resolves only once the server closed the stream
   assert.deepEqual(lines.map(l => l.t), ['speaker', 'start', 'delta', 'delta', 'fail']);

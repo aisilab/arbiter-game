@@ -7,7 +7,7 @@ import { Registry, createGameMetrics } from '../server/metrics.mjs';
 import * as sources from '../server/monitor-sources.mjs';
 
 // monitor-sources has no producer to fake: it reads the real registry and files.
-const dir = t => { const d = mkdtempSync(`${tmpdir()}/override-ms-`); t.after(() => rmSync(d, { recursive: true, force: true })); return d; };
+const dir = t => { const d = mkdtempSync(`${tmpdir()}/arbiter-ms-`); t.after(() => rmSync(d, { recursive: true, force: true })); return d; };
 function setup(t) {
   const registry = new Registry();
   const m = createGameMetrics(registry);

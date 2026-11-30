@@ -527,7 +527,7 @@ export class Investigation {
     const ids = this.kase.characters.map(c => c.id);
     const dealt = this.shuffle(this.kase.parts.map(p => p.id));
     const cast = Object.fromEntries(ids.map((id, i) => [id, dealt[i]]));
-    // Every game deals its speaking order from OVERRIDE_TALK_SEED, or the default seed.
+    // Every game deals its speaking order from ARBITER_TALK_SEED, or the default seed.
     const talkSeed = this.config.talkSeed ?? DEFAULT_TALK_SEED;
     this.session = {
       id: randomUUID(), revision: 0, startedAt: new Date().toISOString(),

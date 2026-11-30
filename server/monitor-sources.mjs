@@ -27,12 +27,12 @@ function sumCounter(registry, name, where = {}) {
 function readCounters(registry) {
   const status = prefix => ({ status: v => String(v).startsWith(prefix) });
   return {
-    reqs: sumCounter(registry, 'override_http_requests_total'),
-    r4xx: sumCounter(registry, 'override_http_requests_total', status('4')),
-    r5xx: sumCounter(registry, 'override_http_requests_total', status('5')),
-    r429: sumCounter(registry, 'override_http_requests_total', { status: v => String(v) === '429' }),
-    writeFailures: sumCounter(registry, 'override_log_write_failures_total'),
-    credentials: sumCounter(registry, 'override_llm_failures_total', { reason: v => v === 'credentials_rejected' }),
+    reqs: sumCounter(registry, 'arbiter_http_requests_total'),
+    r4xx: sumCounter(registry, 'arbiter_http_requests_total', status('4')),
+    r5xx: sumCounter(registry, 'arbiter_http_requests_total', status('5')),
+    r429: sumCounter(registry, 'arbiter_http_requests_total', { status: v => String(v) === '429' }),
+    writeFailures: sumCounter(registry, 'arbiter_log_write_failures_total'),
+    credentials: sumCounter(registry, 'arbiter_llm_failures_total', { reason: v => v === 'credentials_rejected' }),
   };
 }
 

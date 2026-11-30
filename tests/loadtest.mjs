@@ -82,7 +82,7 @@ export async function runScenario(name, { players = 200, rampMs = 10_000, deadli
   const net = makeHttp();
   cleanups.push(async () => net.destroy());
   try {
-    const dir = mkdtempSync(join(tmpdir(), 'override-load-'));
+    const dir = mkdtempSync(join(tmpdir(), 'arbiter-load-'));
     cleanups.push(async () => rmSync(dir, { recursive: true, force: true }));
     const pub = publicDir || makePublicDir(join(dir, 'public'));
     const mocks = {};
@@ -92,13 +92,13 @@ export async function runScenario(name, { players = 200, rampMs = 10_000, deadli
     }
     const endpointsFile = join(dir, 'endpoints.json');
     writeFileSync(endpointsFile, JSON.stringify(LETTERS.map(l => ({
-      name: l, baseUrl: mocks[l].url, model: `mock-${l}`, keyEnv: `OVERRIDE_ENDPOINT_${l.toUpperCase()}_KEY`, timeoutMs,
+      name: l, baseUrl: mocks[l].url, model: `mock-${l}`, keyEnv: `ARBITER_ENDPOINT_${l.toUpperCase()}_KEY`, timeoutMs,
       maxInFlight: l === 'b' && spec.capB ? cap : 200,
     }))));
     const env = {
-      PORT: '0', OVERRIDE_ENV: 'test', OVERRIDE_DATA_DIR: join(dir, 'data'), OVERRIDE_SECRET: 'load-secret', OVERRIDE_ACCESS_CODE: 'load-code',
-      OVERRIDE_ENDPOINTS: endpointsFile, OVERRIDE_LLM_TIMEOUT_MS: String(deadlineMs),
-      ...Object.fromEntries(LETTERS.map(l => [`OVERRIDE_ENDPOINT_${l.toUpperCase()}_KEY`, `dummy-key-${l}`])),
+      PORT: '0', ARBITER_ENV: 'test', ARBITER_DATA_DIR: join(dir, 'data'), ARBITER_SECRET: 'load-secret', ARBITER_ACCESS_CODE: 'load-code',
+      ARBITER_ENDPOINTS: endpointsFile, ARBITER_LLM_TIMEOUT_MS: String(deadlineMs),
+      ...Object.fromEntries(LETTERS.map(l => [`ARBITER_ENDPOINT_${l.toUpperCase()}_KEY`, `dummy-key-${l}`])),
     };
     let running = await startServer(env, { publicDir: pub });
     cleanups.push(() => running.close());

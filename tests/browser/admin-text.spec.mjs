@@ -5,7 +5,7 @@ import { join } from 'node:path';
 const GAME = 'http://127.0.0.1:4319';
 const ADMIN = 'http://127.0.0.1:4320';
 const PASSWORD = 'admin-e2e';
-const contentFile = rel => join(process.env.OVERRIDE_E2E_DATA, 'content-admin', rel);
+const contentFile = rel => join(process.env.ARBITER_E2E_DATA, 'content-admin', rel);
 const authed = { headers: { authorization: `Bearer ${PASSWORD}`, 'content-type': 'application/json' } };
 
 async function signIn(page, path = '/admin') {
@@ -42,7 +42,7 @@ test('text_signin_and_second_tab', async ({ page, context }) => {
   await expect(page.locator('#signout')).toBeVisible({ timeout: 5000 });
   await expect(page.locator('#auth')).toBeHidden();
 
-  const cookie = (await context.cookies(ADMIN)).find(c => c.name === 'override_admin');
+  const cookie = (await context.cookies(ADMIN)).find(c => c.name === 'arbiter_admin');
   expect(cookie?.httpOnly).toBe(true);
   expect(cookie?.sameSite).toBe('Strict');
 
@@ -86,7 +86,7 @@ test('text_renaissance_secret_field_error', async ({ page }) => {
   await expect(err).not.toHaveText('');
 });
 
-test('text_game_override_shown_literally_and_restore_deletes_file', async ({ page, browser, request }) => {
+test('text_game_overlay_shown_literally_and_restore_deletes_file', async ({ page, browser, request }) => {
   const file = contentFile('game.json');
   try {
     await signIn(page, '/admin/maker.html?case=game');

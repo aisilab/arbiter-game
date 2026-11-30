@@ -5,11 +5,11 @@ import { join } from 'node:path';
 
 // Fresh data per run, computed once (workers re-load this file, so the folder is inherited through the environment).
 // Leftover teams and sessions from an earlier run can then never leak into the replay or leaderboard tests.
-const runDir = process.env.OVERRIDE_E2E_DATA ??= mkdtempSync(join(tmpdir(), 'override-e2e-'));
+const runDir = process.env.ARBITER_E2E_DATA ??= mkdtempSync(join(tmpdir(), 'arbiter-e2e-'));
 const dataDir = name => join(runDir, name);
 // Every context, including browser.newContext() in a spec, starts as a returning player who has seen the sponsor intro.
 // splash.spec.mjs clears this to play it.
-const seenSplash = { cookies: [], origins: [4317, 4319, 4320, 4321, 4322, 4323, 4324, 4325, 4326, 4327].map(port => ({ origin: `http://127.0.0.1:${port}`, localStorage: [{ name: 'override.splash', value: 'seen' }] })) };
+const seenSplash = { cookies: [], origins: [4317, 4319, 4320, 4321, 4322, 4323, 4324, 4325, 4326, 4327].map(port => ({ origin: `http://127.0.0.1:${port}`, localStorage: [{ name: 'arbiter.splash', value: 'seen' }] })) };
 
 export default defineConfig({
   testDir: './tests/browser',
@@ -45,56 +45,56 @@ export default defineConfig({
       command: 'node server/index.mjs',
       url: 'http://127.0.0.1:4317/api/access',
       reuseExistingServer: false,
-      env: { PORT: '4317', HOST: '127.0.0.1', OVERRIDE_LLM_API_KEY: '', OVERRIDE_LLM_MODEL: '', OVERRIDE_ACCESS_CODE: '', OVERRIDE_DATA_DIR: dataDir('sessions'), OVERRIDE_CONTENT_DIR: dataDir('content-main') },
+      env: { PORT: '4317', HOST: '127.0.0.1', ARBITER_LLM_API_KEY: '', ARBITER_LLM_MODEL: '', ARBITER_ACCESS_CODE: '', ARBITER_DATA_DIR: dataDir('sessions'), ARBITER_CONTENT_DIR: dataDir('content-main') },
     },
     {
       // The real server with the admin listener on. Only the admin project talks to it; players are driven over the game port.
       command: 'node server/index.mjs',
       url: 'http://127.0.0.1:4320/admin',
       reuseExistingServer: false,
-      env: { PORT: '4319', HOST: '127.0.0.1', OVERRIDE_ADMIN_PASSWORD: 'admin-e2e', OVERRIDE_ADMIN_PORT: '4320', OVERRIDE_LLM_API_KEY: '', OVERRIDE_LLM_MODEL: '', OVERRIDE_ACCESS_CODE: '', OVERRIDE_DATA_DIR: dataDir('sessions-admin'), OVERRIDE_CONTENT_DIR: dataDir('content-admin') },
+      env: { PORT: '4319', HOST: '127.0.0.1', ARBITER_ADMIN_PASSWORD: 'admin-e2e', ARBITER_ADMIN_PORT: '4320', ARBITER_LLM_API_KEY: '', ARBITER_LLM_MODEL: '', ARBITER_ACCESS_CODE: '', ARBITER_DATA_DIR: dataDir('sessions-admin'), ARBITER_CONTENT_DIR: dataDir('content-admin') },
     },
     {
       // Demo driver: live mode over mock LLM endpoints, no simulated players. Only the admin-live project talks to it.
       command: 'node scripts/admin-demo.mjs --players 0 --port 4322 --admin-port 4323',
       url: 'http://127.0.0.1:4323/admin',
       reuseExistingServer: false,
-      env: { OVERRIDE_ADMIN_PASSWORD: 'admin-e2e', OVERRIDE_CONTENT_DIR: dataDir('content-admin-live') },
+      env: { ARBITER_ADMIN_PASSWORD: 'admin-e2e', ARBITER_CONTENT_DIR: dataDir('content-admin-live') },
     },
     {
       // Rehearsal for the coin counter and tools. Only the coins project talks to this server.
       command: 'node server/index.mjs',
       url: 'http://127.0.0.1:4321/api/access',
       reuseExistingServer: false,
-      env: { PORT: '4321', HOST: '127.0.0.1', OVERRIDE_LLM_API_KEY: '', OVERRIDE_LLM_MODEL: '', OVERRIDE_ACCESS_CODE: '', OVERRIDE_DATA_DIR: dataDir('sessions-coins'), OVERRIDE_CONTENT_DIR: dataDir('content-coins') },
+      env: { PORT: '4321', HOST: '127.0.0.1', ARBITER_LLM_API_KEY: '', ARBITER_LLM_MODEL: '', ARBITER_ACCESS_CODE: '', ARBITER_DATA_DIR: dataDir('sessions-coins'), ARBITER_CONTENT_DIR: dataDir('content-coins') },
     },
     {
       // Deadline case: dev tools on and a 45 s clock. Only the factory project talks to this server.
       command: 'node server/index.mjs',
       url: 'http://127.0.0.1:4324/api/access',
       reuseExistingServer: false,
-      env: { PORT: '4324', HOST: '127.0.0.1', OVERRIDE_LLM_API_KEY: '', OVERRIDE_LLM_MODEL: '', OVERRIDE_ACCESS_CODE: '', OVERRIDE_DEV_TOOLS: '1', OVERRIDE_DEADLINE_SECONDS: '45', OVERRIDE_DATA_DIR: dataDir('sessions-factory'), OVERRIDE_CONTENT_DIR: dataDir('content-factory') },
+      env: { PORT: '4324', HOST: '127.0.0.1', ARBITER_LLM_API_KEY: '', ARBITER_LLM_MODEL: '', ARBITER_ACCESS_CODE: '', ARBITER_DEV_TOOLS: '1', ARBITER_DEADLINE_SECONDS: '45', ARBITER_DATA_DIR: dataDir('sessions-factory'), ARBITER_CONTENT_DIR: dataDir('content-factory') },
     },
     {
       // Department case: dev tools on, no deadline. Only the department project talks to this server.
       command: 'node server/index.mjs',
       url: 'http://127.0.0.1:4325/api/access',
       reuseExistingServer: false,
-      env: { PORT: '4325', HOST: '127.0.0.1', OVERRIDE_LLM_API_KEY: '', OVERRIDE_LLM_MODEL: '', OVERRIDE_ACCESS_CODE: '', OVERRIDE_DEV_TOOLS: '1', OVERRIDE_DATA_DIR: dataDir('sessions-department'), OVERRIDE_CONTENT_DIR: dataDir('content-department') },
+      env: { PORT: '4325', HOST: '127.0.0.1', ARBITER_LLM_API_KEY: '', ARBITER_LLM_MODEL: '', ARBITER_ACCESS_CODE: '', ARBITER_DEV_TOOLS: '1', ARBITER_DATA_DIR: dataDir('sessions-department'), ARBITER_CONTENT_DIR: dataDir('content-department') },
     },
     {
       // Renaissance case: rehearsal, dev tools on. Only the renaissance project talks to this server.
       command: 'node server/index.mjs',
       url: 'http://127.0.0.1:4326/api/access',
       reuseExistingServer: false,
-      env: { PORT: '4326', HOST: '127.0.0.1', OVERRIDE_LLM_API_KEY: '', OVERRIDE_LLM_MODEL: '', OVERRIDE_ACCESS_CODE: '', OVERRIDE_DEV_TOOLS: '1', OVERRIDE_DATA_DIR: dataDir('sessions-renaissance'), OVERRIDE_CONTENT_DIR: dataDir('content-renaissance') },
+      env: { PORT: '4326', HOST: '127.0.0.1', ARBITER_LLM_API_KEY: '', ARBITER_LLM_MODEL: '', ARBITER_ACCESS_CODE: '', ARBITER_DEV_TOOLS: '1', ARBITER_DATA_DIR: dataDir('sessions-renaissance'), ARBITER_CONTENT_DIR: dataDir('content-renaissance') },
     },
     {
       // Streaming interviews: the real server in live mode over a mock LLM with a control port (4328). Only the stream project talks to it.
       command: 'node scripts/stream-e2e.mjs',
       url: 'http://127.0.0.1:4327/api/access',
       reuseExistingServer: false,
-      env: { OVERRIDE_DATA_DIR: dataDir('sessions-stream'), OVERRIDE_CONTENT_DIR: dataDir('content-stream') },
+      env: { ARBITER_DATA_DIR: dataDir('sessions-stream'), ARBITER_CONTENT_DIR: dataDir('content-stream') },
     },
   ],
 });

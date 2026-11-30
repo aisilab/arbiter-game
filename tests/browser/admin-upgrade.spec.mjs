@@ -172,7 +172,7 @@ for (const [name, url, ready] of [['centre', '/admin', '#status'], ['editor', `/
     await expect(page.locator('#theme-toggle')).toHaveAttribute('aria-pressed', 'false');
     await page.locator('#theme-toggle').click();
     expect(await theme()).toBe('light');
-    expect(await page.evaluate(() => localStorage.getItem('override.admin.theme'))).toBe('light');
+    expect(await page.evaluate(() => localStorage.getItem('arbiter.admin.theme'))).toBe('light');
     await expect(page.locator('#theme-toggle')).toHaveAttribute('aria-pressed', 'true');
     await page.reload();
     expect(await theme()).toBe('light');
@@ -194,7 +194,7 @@ test('centre_areas_order', async ({ page }) => {
 test('centre_collapse_persists', async ({ page }) => {
   await page.goto('/admin');
   const panel = () => page.locator('details.panel[data-panel="records"]');
-  const stored = () => page.evaluate(() => localStorage.getItem('override.admin.collapsed'));
+  const stored = () => page.evaluate(() => localStorage.getItem('arbiter.admin.collapsed'));
   await expect(panel()).not.toHaveAttribute('open', '');
   await panel().locator('summary').click();
   await expect(panel()).toHaveAttribute('open', '');

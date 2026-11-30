@@ -15,7 +15,7 @@ import { castCharacters, identityCast } from '../server/cases.mjs';
 import { cases } from '../server/cases/index.mjs';
 
 test('HTTP access protects state and exports; malformed requests and cross-site writes are rejected', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-http-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-http-'));
   const app = createApp({ investigations: new Investigations({ dataDir: dir, config: modelConfig({}) }), accessCode: 'colleague-code', secret: 'test-secret' });
   await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
   t.after(async () => { app.closeAllConnections(); await new Promise(resolve => app.close(resolve)); rmSync(dir, { recursive: true, force: true }); });
@@ -40,7 +40,7 @@ test('HTTP access protects state and exports; malformed requests and cross-site 
   }
   assert.equal(state.debrief, null);
   const session = start.headers.get('set-cookie').split(';')[0];
-  assert.equal(session, `override_session=${state.session.id}`);
+  assert.equal(session, `arbiter_session=${state.session.id}`);
   assert.equal((await fetch(`${base}/api/events`, { headers: { Cookie: cookie } })).status, 404);
   const exported = await fetch(`${base}/api/events`, { headers: { Cookie: `${cookie}; ${session}` } });
   assert.equal(exported.status, 200);
@@ -51,7 +51,7 @@ test('HTTP access protects state and exports; malformed requests and cross-site 
 });
 
 test('each browser plays its own investigation, and correct sign-ins never count toward the limit', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-http-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-http-'));
   let finish;
   const answer = (config, kase, session, character) => character === 'pip' ? new Promise(resolve => { finish = resolve; }) : 'I never heard the bell.';
   const app = createApp({ investigations: new Investigations({ dataDir: dir, config: modelConfig({}), answer }), accessCode: 'colleague-code', secret: 'test-secret' });
@@ -94,20 +94,20 @@ test('each browser plays its own investigation, and correct sign-ins never count
   const before = first.state.session.id;
   await post(first, 'reset');
   assert.notEqual(first.state.session.id, before);
-  assert.match(first.cookie, new RegExp(`override_session=${first.state.session.id}`));
+  assert.match(first.cookie, new RegExp(`arbiter_session=${first.state.session.id}`));
   assert.equal((await (await fetch(`${base}/api/state`, { headers: { Cookie: second.cookie } })).json()).session.revision, second.state.session.revision);
   // Forged or unknown session cookies show no case instead of reading the disk.
-  assert.equal((await (await fetch(`${base}/api/state`, { headers: { Cookie: `${players[2].cookie}; override_session=../../etc/passwd` } })).json()).session, null);
+  assert.equal((await (await fetch(`${base}/api/state`, { headers: { Cookie: `${players[2].cookie}; arbiter_session=../../etc/passwd` } })).json()).session, null);
   for (let i = 0; i < 30; i++) assert.equal((await login('wrong')).status, 401);
   assert.equal((await login('colleague-code')).status, 429);
 });
 
 const json = { 'Content-Type': 'application/json' };
-const tmp = t => { const dir = mkdtempSync(join(tmpdir(), 'override-http-')); t.after(() => rmSync(dir, { recursive: true, force: true })); return dir; };
+const tmp = t => { const dir = mkdtempSync(join(tmpdir(), 'arbiter-http-')); t.after(() => rmSync(dir, { recursive: true, force: true })); return dir; };
 const boot = async (t, env, opts) => {
   const dir = tmp(t);
   const contentDir = tmp(t);
-  const running = await startServer({ PORT: '0', OVERRIDE_ADMIN_PORT: '0', OVERRIDE_DATA_DIR: dir, OVERRIDE_CONTENT_DIR: contentDir, OVERRIDE_ENV: 'test', OVERRIDE_APP_COMMIT: 'test', OVERRIDE_SECRET: 'secret-one', ...env }, { publicDir: tmp(t), ...opts });
+  const running = await startServer({ PORT: '0', ARBITER_ADMIN_PORT: '0', ARBITER_DATA_DIR: dir, ARBITER_CONTENT_DIR: contentDir, ARBITER_ENV: 'test', ARBITER_APP_COMMIT: 'test', ARBITER_SECRET: 'secret-one', ...env }, { publicDir: tmp(t), ...opts });
   t.after(() => running.close());
   return { ...running, dir, contentDir };
 };
@@ -115,31 +115,31 @@ const login = (url, code, headers = {}) => fetch(`${url}/api/access`, { method: 
 const rawGet = (url, headers) => new Promise((resolve, reject) => http.get(url, { headers }, res => { const chunks = []; res.on('data', c => chunks.push(c)); res.on('end', () => resolve({ res, body: Buffer.concat(chunks) })); }).on('error', reject));
 
 test('signin_survives_restart: a token stays valid for the same secret and not for another', async t => {
-  const env = { OVERRIDE_ACCESS_CODE: 'colleague-code' };
+  const env = { ARBITER_ACCESS_CODE: 'colleague-code' };
   const first = await boot(t, env);
   const cookie = (await login(first.url, 'colleague-code')).headers.get('set-cookie').split(';')[0];
   assert.equal((await (await fetch(`${first.url}/api/access`, { headers: { Cookie: cookie } })).json()).authorized, true);
   await first.close();
   const same = await boot(t, env);
   assert.equal((await (await fetch(`${same.url}/api/access`, { headers: { Cookie: cookie } })).json()).authorized, true);
-  const other = await boot(t, { ...env, OVERRIDE_SECRET: 'secret-two' });
+  const other = await boot(t, { ...env, ARBITER_SECRET: 'secret-two' });
   assert.equal((await (await fetch(`${other.url}/api/access`, { headers: { Cookie: cookie } })).json()).authorized, false);
-  assert.equal((await (await fetch(`${same.url}/api/access`, { headers: { Cookie: 'override_access=9999999999999.deadbeef' } })).json()).authorized, false);
+  assert.equal((await (await fetch(`${same.url}/api/access`, { headers: { Cookie: 'arbiter_access=9999999999999.deadbeef' } })).json()).authorized, false);
 });
 
 test('trust_proxy_per_client: each proxied address has its own failure budget, and spoofed headers are ignored without the flag', async t => {
-  const trusted = await boot(t, { OVERRIDE_ACCESS_CODE: 'colleague-code', OVERRIDE_TRUST_PROXY: '1' });
+  const trusted = await boot(t, { ARBITER_ACCESS_CODE: 'colleague-code', ARBITER_TRUST_PROXY: '1' });
   for (let i = 0; i < 30; i++) assert.equal((await login(trusted.url, 'wrong', { 'CF-Connecting-IP': '1.1.1.1' })).status, 401);
   assert.equal((await login(trusted.url, 'wrong', { 'CF-Connecting-IP': '1.1.1.1' })).status, 429);
   assert.equal((await login(trusted.url, 'wrong', { 'CF-Connecting-IP': '1.1.1.2' })).status, 401);
   assert.equal((await login(trusted.url, 'colleague-code', { 'X-Forwarded-For': '1.1.1.3, 10.0.0.1' })).status, 200);
-  const direct = await boot(t, { OVERRIDE_ACCESS_CODE: 'colleague-code' });
+  const direct = await boot(t, { ARBITER_ACCESS_CODE: 'colleague-code' });
   for (let i = 0; i < 30; i++) await login(direct.url, 'wrong', { 'CF-Connecting-IP': `2.2.2.${i}` });
   assert.equal((await login(direct.url, 'wrong', { 'CF-Connecting-IP': '2.2.3.1' })).status, 429);
 });
 
 test('health_public: /api/health needs no sign-in and says only ok', async t => {
-  const server = await boot(t, { OVERRIDE_ACCESS_CODE: 'colleague-code' });
+  const server = await boot(t, { ARBITER_ACCESS_CODE: 'colleague-code' });
   const response = await fetch(`${server.url}/api/health`);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { ok: true });
@@ -161,7 +161,7 @@ test('static_gzip: files are served from memory, compressed on request, with a 4
   const publicDir = join(tmp(t), 'public');
   mkdirSync(publicDir);
   writeFileSync(join(publicDir, 'index.html'), `<html>${'banana '.repeat(500)}</html>`);
-  const server = await boot(t, { OVERRIDE_ADMIN_TOKEN: 'admin-token' }, { publicDir });
+  const server = await boot(t, { ARBITER_ADMIN_TOKEN: 'admin-token' }, { publicDir });
   const gz = await rawGet(`${server.url}/`, { 'Accept-Encoding': 'gzip' });
   assert.equal(gz.res.headers['content-encoding'], 'gzip');
   assert.match(gz.res.headers['cache-control'], /no-cache/);
@@ -173,15 +173,15 @@ test('static_gzip: files are served from memory, compressed on request, with a 4
   assert.equal((await fetch(`${server.url}/`, { method: 'POST' })).status, 405);
   await fetch(`${server.url}/api/health`);
   const metrics = await (await fetch(`${server.adminUrl}/metrics`, { headers: { Authorization: 'Bearer admin-token' } })).text();
-  assert.match(metrics, /override_static_bytes_total [1-9]/);
-  assert.match(metrics, /override_http_requests_total\{route="\/api\/health",status="200"\} 1/);
+  assert.match(metrics, /arbiter_static_bytes_total [1-9]/);
+  assert.match(metrics, /arbiter_http_requests_total\{route="\/api\/health",status="200"\} 1/);
 });
 
 test('the admin listener binds loopback only, needs its token, and is absent without one', async t => {
   const none = await boot(t, {});
   assert.equal(none.adminUrl, null);
   assert.equal(none.admin, null);
-  const server = await boot(t, { OVERRIDE_ADMIN_TOKEN: 'admin-token' });
+  const server = await boot(t, { ARBITER_ADMIN_TOKEN: 'admin-token' });
   assert.match(server.adminUrl, /^http:\/\/127\.0\.0\.1:\d+$/);
   assert.equal(server.admin.address().address, '127.0.0.1');
   assert.equal((await fetch(`${server.adminUrl}/metrics`)).status, 401);
@@ -195,8 +195,8 @@ async function liveServer(t, delayMs, extra = {}) {
   t.after(() => mock.close());
   const dir = tmp(t);
   const endpoints = join(dir, 'endpoints.json');
-  writeFileSync(endpoints, JSON.stringify([{ name: 'a', baseUrl: mock.url, model: 'mock-model', keyEnv: 'OVERRIDE_ENDPOINT_A_KEY' }]));
-  const server = await boot(t, { OVERRIDE_ENDPOINTS: endpoints, OVERRIDE_ENDPOINT_A_KEY: 'sk-test-key', OVERRIDE_ADMIN_TOKEN: 'admin-token', ...extra });
+  writeFileSync(endpoints, JSON.stringify([{ name: 'a', baseUrl: mock.url, model: 'mock-model', keyEnv: 'ARBITER_ENDPOINT_A_KEY' }]));
+  const server = await boot(t, { ARBITER_ENDPOINTS: endpoints, ARBITER_ENDPOINT_A_KEY: 'sk-test-key', ARBITER_ADMIN_TOKEN: 'admin-token', ...extra });
   return { ...server, mock };
 }
 async function player(url) {
@@ -228,8 +228,8 @@ test('traces_not_exported: a live interview writes a trace file but the player e
   assert.match(started.endpointsHash, /^[0-9a-f]{16}$/);
   assert.equal(started.env, 'test');
   const metrics = await (await fetch(`${server.adminUrl}/metrics`, { headers: { Authorization: 'Bearer admin-token' } })).text();
-  assert.match(metrics, /override_llm_active_endpoint\{endpoint="a"\} 1/);
-  assert.match(metrics, /override_sessions_started_total 1/);
+  assert.match(metrics, /arbiter_llm_active_endpoint\{endpoint="a"\} 1/);
+  assert.match(metrics, /arbiter_sessions_started_total 1/);
 });
 
 test('graceful_close: a pending interview still returns 200 after close() and new connections are refused', async t => {
@@ -247,8 +247,8 @@ test('graceful_close: a pending interview still returns 200 after close() and ne
 });
 
 test('cookie_secure_trusted_only: a spoofed X-Forwarded-Proto marks cookies Secure only when the proxy is trusted; timeouts fit 60 s answers', async t => {
-  const direct = await boot(t, { OVERRIDE_ACCESS_CODE: 'colleague-code' });
-  const trusted = await boot(t, { OVERRIDE_ACCESS_CODE: 'colleague-code', OVERRIDE_TRUST_PROXY: '1' });
+  const direct = await boot(t, { ARBITER_ACCESS_CODE: 'colleague-code' });
+  const trusted = await boot(t, { ARBITER_ACCESS_CODE: 'colleague-code', ARBITER_TRUST_PROXY: '1' });
   const sign = async server => (await login(server.url, 'colleague-code', { 'X-Forwarded-Proto': 'https' })).headers.get('set-cookie');
   const plain = await sign(direct);
   assert.ok(!plain.includes('Secure'));
@@ -313,20 +313,20 @@ test('heartbeat_route: 204 with the cookie session, gated, validated, labelled, 
   assert.equal((await beat(url, TAB)).status, 401);
   const access = (await login(url, 'code')).headers.get('set-cookie').split(';')[0];
   const sid = '7f3a0000-0000-4000-8000-000000000000';
-  const ok = await beat(url, TAB, `${access}; override_session=${sid}`);
+  const ok = await beat(url, TAB, `${access}; arbiter_session=${sid}`);
   assert.equal(ok.status, 204);
   assert.equal(await ok.text(), '');
   assert.equal((await beat(url, TAB, access)).status, 204);
-  assert.equal((await beat(url, TAB, `${access}; override_session=../../x`)).status, 204);
+  assert.equal((await beat(url, TAB, `${access}; arbiter_session=../../x`)).status, 204);
   assert.deepEqual(calls, [[TAB, sid], [TAB, null], [TAB, null]]);
   assert.equal((await beat(url, 'x', access)).status, 400);
   assert.equal((await beat(url, TAB, access, { 'Sec-Fetch-Site': 'cross-site' })).status, 403);
   assert.deepEqual(touched, []);
-  assert.match(registry.render(), /override_http_requests_total\{route="\/api\/heartbeat",status="204"\} 3/);
+  assert.match(registry.render(), /arbiter_http_requests_total\{route="\/api\/heartbeat",status="204"\} 3/);
 });
 
 test('monitor_wired: a played game reaches the admin stream and a heartbeat counts online', async t => {
-  const server = await boot(t, { OVERRIDE_ADMIN_TOKEN: 'admin-token' });
+  const server = await boot(t, { ARBITER_ADMIN_TOKEN: 'admin-token' });
   const p = await player(server.url);
   await p.post('interview', { revision: p.revision, character: 'momo', question: 'Did the keeper say yes?' });
   assert.equal((await beat(server.url, TAB, p.cookie)).status, 204);
@@ -341,7 +341,7 @@ test('monitor_wired: a played game reaches the admin stream and a heartbeat coun
 
 test('round_survives_restart: label, round count and recent rows come back from disk', async t => {
   const dir = tmp(t);
-  const env = { PORT: '0', OVERRIDE_ADMIN_PORT: '0', OVERRIDE_DATA_DIR: dir, OVERRIDE_CONTENT_DIR: tmp(t), OVERRIDE_ENV: 'test', OVERRIDE_SECRET: 'secret-one', OVERRIDE_ADMIN_TOKEN: 'admin-token' };
+  const env = { PORT: '0', ARBITER_ADMIN_PORT: '0', ARBITER_DATA_DIR: dir, ARBITER_CONTENT_DIR: tmp(t), ARBITER_ENV: 'test', ARBITER_SECRET: 'secret-one', ARBITER_ADMIN_TOKEN: 'admin-token' };
   const first = await startServer(env, { publicDir: tmp(t) });
   let closed = false;
   t.after(() => { if (!closed) return first.close(); });
@@ -433,30 +433,30 @@ test('probe_messages_resolved: the admin probe prompt has no unresolved placehol
 });
 
 test('admin_boot_failure_closes_the_player_listener: a taken admin port rejects and leaves nothing listening', async t => {
-  const first = await boot(t, { OVERRIDE_ADMIN_TOKEN: 'admin-token' });
+  const first = await boot(t, { ARBITER_ADMIN_TOKEN: 'admin-token' });
   const port = new URL(first.adminUrl).port;
-  await assert.rejects(startServer({ PORT: '0', OVERRIDE_ADMIN_PORT: port, OVERRIDE_DATA_DIR: tmp(t), OVERRIDE_CONTENT_DIR: tmp(t), OVERRIDE_ENV: 'test', OVERRIDE_APP_COMMIT: 'test', OVERRIDE_SECRET: 's', OVERRIDE_ADMIN_TOKEN: 'admin-token' }, { publicDir: tmp(t) }), /EADDRINUSE/);
+  await assert.rejects(startServer({ PORT: '0', ARBITER_ADMIN_PORT: port, ARBITER_DATA_DIR: tmp(t), ARBITER_CONTENT_DIR: tmp(t), ARBITER_ENV: 'test', ARBITER_APP_COMMIT: 'test', ARBITER_SECRET: 's', ARBITER_ADMIN_TOKEN: 'admin-token' }, { publicDir: tmp(t) }), /EADDRINUSE/);
 });
 
 test('a taken player port with an admin token rejects (a leaked tick timer would hang this run)', async t => {
   const first = await boot(t, {});
   const port = new URL(first.url).port;
-  await assert.rejects(startServer({ PORT: port, OVERRIDE_DATA_DIR: tmp(t), OVERRIDE_CONTENT_DIR: tmp(t), OVERRIDE_ENV: 'test', OVERRIDE_APP_COMMIT: 'test', OVERRIDE_SECRET: 's', OVERRIDE_ADMIN_TOKEN: 'admin-token' }, { publicDir: tmp(t) }), /EADDRINUSE/);
+  await assert.rejects(startServer({ PORT: port, ARBITER_DATA_DIR: tmp(t), ARBITER_CONTENT_DIR: tmp(t), ARBITER_ENV: 'test', ARBITER_APP_COMMIT: 'test', ARBITER_SECRET: 's', ARBITER_ADMIN_TOKEN: 'admin-token' }, { publicDir: tmp(t) }), /EADDRINUSE/);
 });
 
 test('startServer resolves with a working player url, with and without an admin token, and closes cleanly', async t => {
-  for (const extra of [{}, { OVERRIDE_ADMIN_TOKEN: 'admin-token', OVERRIDE_ADMIN_PORT: '0' }]) {
-    const running = await startServer({ PORT: '0', HOST: '127.0.0.1', OVERRIDE_DATA_DIR: tmp(t), OVERRIDE_CONTENT_DIR: tmp(t), OVERRIDE_ENV: 'test', OVERRIDE_APP_COMMIT: 'test', OVERRIDE_SECRET: 's', ...extra }, { publicDir: tmp(t) });
+  for (const extra of [{}, { ARBITER_ADMIN_TOKEN: 'admin-token', ARBITER_ADMIN_PORT: '0' }]) {
+    const running = await startServer({ PORT: '0', HOST: '127.0.0.1', ARBITER_DATA_DIR: tmp(t), ARBITER_CONTENT_DIR: tmp(t), ARBITER_ENV: 'test', ARBITER_APP_COMMIT: 'test', ARBITER_SECRET: 's', ...extra }, { publicDir: tmp(t) });
     try {
       assert.match(running.url, /^http:\/\/127\.0\.0\.1:\d+$/);
       assert.equal((await fetch(`${running.url}/api/health`)).status, 200);
-      assert.equal(Boolean(running.adminUrl), Boolean(extra.OVERRIDE_ADMIN_TOKEN));
+      assert.equal(Boolean(running.adminUrl), Boolean(extra.ARBITER_ADMIN_TOKEN));
     } finally { await running.close(); }
   }
 });
 
 test('admin_ignores_player_trust_proxy: spoofed CF-Connecting-IP does not dodge the admin login limit', async t => {
-  const server = await boot(t, { OVERRIDE_ADMIN_PASSWORD: 'ops', OVERRIDE_TRUST_PROXY: '1' });
+  const server = await boot(t, { ARBITER_ADMIN_PASSWORD: 'ops', ARBITER_TRUST_PROXY: '1' });
   const statuses = [];
   for (let i = 1; i <= 11; i++) {
     const r = await fetch(`${server.adminUrl}/admin/login`, { method: 'POST', headers: { ...json, 'Sec-Fetch-Site': 'same-origin', 'CF-Connecting-IP': `203.0.113.${i}` }, body: JSON.stringify({ password: 'wrong' }) });
@@ -466,7 +466,7 @@ test('admin_ignores_player_trust_proxy: spoofed CF-Connecting-IP does not dodge 
 });
 
 // ---- content editor wiring
-const adminEnv = { OVERRIDE_ADMIN_PASSWORD: 'ops' };
+const adminEnv = { ARBITER_ADMIN_PASSWORD: 'ops' };
 const asAdmin = { Authorization: 'Bearer ops' };
 const startGame = async url => {
   const r = await fetch(`${url}/api/start`, { method: 'POST', headers: json, body: '{}' });
@@ -495,7 +495,7 @@ test('content_survives_restart', async t => {
   const first = await boot(t, adminEnv);
   await fetch(`${first.adminUrl}/admin/content/banana-mystery`, { method: 'PUT', headers: { ...json, ...asAdmin }, body: JSON.stringify({ edits: { 'copy.intro.lead': 'Kept lead.' }, baseRev: 0 }) });
   await first.close();
-  const again = await startServer({ PORT: '0', OVERRIDE_ADMIN_PORT: '0', OVERRIDE_DATA_DIR: first.dir, OVERRIDE_CONTENT_DIR: first.contentDir, OVERRIDE_ENV: 'test', OVERRIDE_APP_COMMIT: 'test', OVERRIDE_SECRET: 'secret-one', ...adminEnv }, { publicDir: tmp(t) });
+  const again = await startServer({ PORT: '0', ARBITER_ADMIN_PORT: '0', ARBITER_DATA_DIR: first.dir, ARBITER_CONTENT_DIR: first.contentDir, ARBITER_ENV: 'test', ARBITER_APP_COMMIT: 'test', ARBITER_SECRET: 'secret-one', ...adminEnv }, { publicDir: tmp(t) });
   t.after(() => again.close());
   assert.equal((await startGame(again.url)).view.copy.intro.lead, 'Kept lead.');
   const detail = await (await fetch(`${again.adminUrl}/admin/content/banana-mystery`, { headers: asAdmin })).json();
@@ -504,7 +504,7 @@ test('content_survives_restart', async t => {
 });
 
 test('admin_hosts_env', async t => {
-  const server = await boot(t, { ...adminEnv, OVERRIDE_ADMIN_HOSTS: ' X.test , ' });
+  const server = await boot(t, { ...adminEnv, ARBITER_ADMIN_HOSTS: ' X.test , ' });
   const get = host => rawGet(`${server.adminUrl}/admin/health`, { Host: host, Authorization: 'Bearer ops' });
   assert.equal((await get('x.test')).res.statusCode, 200);
   assert.equal((await get('y.test')).res.statusCode, 403);
@@ -522,11 +522,11 @@ test('content_publish_reaches_probe: the probe prompt is built from the current 
 });
 
 test('admin_hosts_parse', () => {
-  assert.deepEqual(adminHosts({ OVERRIDE_ADMIN_HOSTS: ' X.test, y.test ,' }), ['x.test', 'y.test']);
+  assert.deepEqual(adminHosts({ ARBITER_ADMIN_HOSTS: ' X.test, y.test ,' }), ['x.test', 'y.test']);
   assert.deepEqual(adminHosts({}), []);
   assert.equal(adminListenHost({}), '127.0.0.1');
-  assert.equal(adminListenHost({ OVERRIDE_ADMIN_HOST: ' ' }), '127.0.0.1');
-  assert.equal(adminListenHost({ OVERRIDE_ADMIN_HOST: ' 0.0.0.0 ' }), '0.0.0.0');
+  assert.equal(adminListenHost({ ARBITER_ADMIN_HOST: ' ' }), '127.0.0.1');
+  assert.equal(adminListenHost({ ARBITER_ADMIN_HOST: ' 0.0.0.0 ' }), '0.0.0.0');
 });
 
 test('csp_on_admin_pages: html pages carry the CSP header, scripts do not', async t => {

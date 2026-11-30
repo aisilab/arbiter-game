@@ -83,7 +83,7 @@ const noThought = new Set<string>();
 const lineKey = (id: string) => `${state.session?.id}:${id}:${state.session?.interviews[id].length}:${state.session?.thread.length}`;
 
 // Solved cases are a per-browser convenience for the case list; research records stay on the server.
-const solvedKey = 'override.solved';
+const solvedKey = 'arbiter.solved';
 const solved = new Set<string>((() => {
   try { const saved = JSON.parse(localStorage.getItem(solvedKey) || '[]'); return Array.isArray(saved) ? saved.filter(id => typeof id === 'string') : []; }
   catch { return []; }

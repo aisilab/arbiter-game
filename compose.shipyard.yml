@@ -8,7 +8,7 @@
 # self-hosted DFM-Mimir-v1.8 over plain HTTP, selectable in the admin dropdown).
 services:
   imadacup:
-    image: agentverse-override:latest
+    image: arbiter-game:latest
     build:
       context: .
     restart: unless-stopped
@@ -18,23 +18,23 @@ services:
       NODE_ENV: production
       HOST: 0.0.0.0
       PORT: "3001"
-      OVERRIDE_ADMIN_HOST: 0.0.0.0
-      OVERRIDE_ADMIN_PORT: "3002"
-      OVERRIDE_DATA_DIR: /app/data
-      OVERRIDE_CONTENT_DIR: /app/content
+      ARBITER_ADMIN_HOST: 0.0.0.0
+      ARBITER_ADMIN_PORT: "3002"
+      ARBITER_DATA_DIR: /app/data
+      ARBITER_CONTENT_DIR: /app/content
       # Traefik appends the client to X-Forwarded-For; the middleware below strips a spoofed CF-Connecting-IP.
-      OVERRIDE_TRUST_PROXY: "1"
-      OVERRIDE_PUBLIC_URL: https://arbitergame.brch.sk
+      ARBITER_TRUST_PROXY: "1"
+      ARBITER_PUBLIC_URL: https://arbitergame.brch.sk
       # Admin is reached through Traefik on its own hostname; the limiter keys on the real client.
-      OVERRIDE_ADMIN_HOSTS: arbitergame-admin.brch.sk
-      OVERRIDE_ADMIN_TRUST_PROXY: "1"
+      ARBITER_ADMIN_HOSTS: arbitergame-admin.brch.sk
+      ARBITER_ADMIN_TRUST_PROXY: "1"
       # Three models with failover: GLM-5.3-Flash first, then DeepSeek V4.1 Flash, then the self-hosted
       # DFM-Mimir-v1.8 over plain HTTP, each when the one before fails (a 5xx, a
-      # timeout, or repeated failures). The two SDU models use OVERRIDE_LLM_API_KEY from the .env; the file holds no keys.
-      # With this set, OVERRIDE_LLM_BASE_URL and OVERRIDE_LLM_MODEL in the .env are ignored.
-      OVERRIDE_ENDPOINTS: /app/ops/endpoints.json
+      # timeout, or repeated failures). The two SDU models use ARBITER_LLM_API_KEY from the .env; the file holds no keys.
+      # With this set, ARBITER_LLM_BASE_URL and ARBITER_LLM_MODEL in the .env are ignored.
+      ARBITER_ENDPOINTS: /app/ops/endpoints.json
       # The self-hosted vLLM box needs no key, but every endpoint needs a keyEnv; this is not a secret.
-      OVERRIDE_SELFHOSTED_KEY: "none"
+      ARBITER_SELFHOSTED_KEY: "none"
     volumes:
       - imadacup-data:/app/data
       - ./content:/app/content

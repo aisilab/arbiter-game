@@ -3,9 +3,9 @@ global:
   scrape_interval: 5s
 
 scrape_configs:
-  - job_name: override
+  - job_name: arbiter
     metrics_path: /metrics
-    # File holding only the OVERRIDE_ADMIN_PASSWORD value (no trailing text).
+    # File holding only the ARBITER_ADMIN_PASSWORD value (no trailing text).
     # The admin listener still accepts it as a Bearer credential.
     authorization:
       type: Bearer
@@ -15,22 +15,22 @@ scrape_configs:
 
 # Alert rules example: save as rules.yml and list it under `rule_files:` above.
 # groups:
-#   - name: override
+#   - name: arbiter
 #     rules:
 #       - alert: DataWriteFailure
-#         expr: increase(override_log_write_failures_total[1m]) > 0
+#         expr: increase(arbiter_log_write_failures_total[1m]) > 0
 #         labels: { severity: critical }
 #       - alert: ActiveEndpointFailing
-#         expr: sum(rate(override_llm_failures_total[1m])) / clamp_min(sum(rate(override_llm_request_duration_seconds_count[1m])), 0.001) > 0.2
+#         expr: sum(rate(arbiter_llm_failures_total[1m])) / clamp_min(sum(rate(arbiter_llm_request_duration_seconds_count[1m])), 0.001) > 0.2
 #         for: 1m
 #         labels: { severity: high }
 #       - alert: AutomaticFailover
-#         expr: increase(override_llm_failovers_total[1m]) > 0
+#         expr: increase(arbiter_llm_failovers_total[1m]) > 0
 #         labels: { severity: high }
 #       - alert: CredentialsRejected
-#         expr: increase(override_llm_failures_total{reason="credentials_rejected"}[1m]) > 0
+#         expr: increase(arbiter_llm_failures_total{reason="credentials_rejected"}[1m]) > 0
 #         labels: { severity: critical }
 #       - alert: QueueGrowing
-#         expr: sum(override_llm_queue_length) > 50
+#         expr: sum(arbiter_llm_queue_length) > 50
 #         for: 1m
 #         labels: { severity: high }

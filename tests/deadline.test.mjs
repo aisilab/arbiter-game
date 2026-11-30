@@ -19,7 +19,7 @@ const config = modelConfig({});
 const same = ids => [...ids];
 
 function setup(t, kase = factory, options = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'override-proto-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-proto-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const game = new Investigation({ dataDir: dir, config, kase, shuffle: same, ...options });
   const act = (action, input = {}) => game.mutate(action, { sessionId: game.session?.id, revision: game.session?.revision, ...input });
@@ -97,7 +97,7 @@ test('replay_keeps_loss', async t => {
 });
 
 test('GET view marks an expired session when idle', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-proto-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-proto-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const games = new Investigations({ dataDir: dir, config, cases: [factory], shuffle: same, dev: { deadlineSeconds: 1 } });
   const first = await games.mutate('', 'start', { caseId: 'factory-escape' });
@@ -181,13 +181,13 @@ test('escape_counts_zero_on_leaderboard', async t => {
 });
 
 test('deadline_env_needs_dev_tools', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'override-env-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-env-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const base = { PORT: '0', OVERRIDE_ADMIN_PORT: '0', OVERRIDE_DATA_DIR: dir, OVERRIDE_CONTENT_DIR: mkdtempSync(join(tmpdir(), 'override-content-')), OVERRIDE_ENV: 'test', OVERRIDE_APP_COMMIT: 'test', OVERRIDE_SECRET: 's', OVERRIDE_DEADLINE_SECONDS: '30' };
+  const base = { PORT: '0', ARBITER_ADMIN_PORT: '0', ARBITER_DATA_DIR: dir, ARBITER_CONTENT_DIR: mkdtempSync(join(tmpdir(), 'arbiter-content-')), ARBITER_ENV: 'test', ARBITER_APP_COMMIT: 'test', ARBITER_SECRET: 's', ARBITER_DEADLINE_SECONDS: '30' };
   const off = await startServer(base, { publicDir: dir });
   t.after(() => off.close());
   assert.equal(off.investigations.dev, false);
-  const on = await startServer({ ...base, OVERRIDE_DEV_TOOLS: '1' }, { publicDir: dir });
+  const on = await startServer({ ...base, ARBITER_DEV_TOOLS: '1' }, { publicDir: dir });
   t.after(() => on.close());
   assert.equal(on.investigations.dev.deadlineSeconds, 30);
 });
@@ -220,7 +220,7 @@ test('a busy session is not expired by a state read, and the expiry is not lost 
 });
 
 async function lateGames(t, options = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'override-proto-'));
+  const dir = mkdtempSync(join(tmpdir(), 'arbiter-proto-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const games = new Investigations({ dataDir: dir, config, cases: [factory], shuffle: same, dev: { deadlineSeconds: 1 }, ...options });
   const first = await games.mutate('', 'start', { caseId: 'factory-escape' });
