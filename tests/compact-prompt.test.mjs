@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { execSync } from 'node:child_process';
 
 const css = readFileSync(new URL('../client/stage.css', import.meta.url), 'utf8');
 const baseLine = (text) => text.split('\n').find((l) => l.startsWith('.station-prompt {'));
@@ -14,8 +13,8 @@ test('compact worlds restyle the station prompt', () => {
   assert.match(line, /\* 5\.5\)/);
 });
 
+const BASE_RULE = '.station-prompt { font-size: calc(var(--u) * 8); padding: calc(var(--u) * 3) calc(var(--u) * 5); color: #384d3a; background: #fff5d9; box-shadow: 0 0 0 calc(var(--u) * 1) #384d3a; z-index: 1; }';
+
 test('base station prompt rule is unchanged from dc77be1', () => {
-  const base = execSync('git show dc77be1:demos/override/client/stage.css', { encoding: 'utf8', cwd: new URL('../..', import.meta.url) });
-  assert.ok(baseLine(base));
-  assert.equal(baseLine(css), baseLine(base));
+  assert.equal(baseLine(css), BASE_RULE);
 });

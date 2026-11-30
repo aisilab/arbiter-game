@@ -1,0 +1,14 @@
+node_modules
+dist
+.env
+data
+test-results
+.git
+.superlite
+.playwright-mcp
+docs
+art
+tests
+playwright-report
+scripts/teaser/out
+scripts/teaser/cache
