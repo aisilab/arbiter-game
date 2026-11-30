@@ -14,6 +14,7 @@ import './splash.css';
 import './factory.css';
 import './department.css';
 import './renaissance.css';
+import './replay.css';
 import { escape, svg, heading, mmss } from './html.ts';
 import { HINTS, notInCase, coinHint, talkBriefingList, talkVerdictLabel, toolChip, toolBlock, toolsBlock, toolCard, toolGuide, threadPanel } from './tools';
 import { loadText, t, plain, tn } from './text';
@@ -24,6 +25,8 @@ import { accusePanel, liveDraftQuotes } from './accuse.ts';
 import { excerptOf, quotesPanel } from './talk-ui.ts';
 import { renderNotebook } from './notebook';
 import { createStage, type Stage } from './stage';
+import { parseReplayParams, createDirector, planBeats, resolveViews, type Beat, type ReplayData, type ReplayParams } from './replay.ts';
+import { bindReplayBar, noteMarkup } from './replay-ui.ts';
 import { postHeartbeat, startHeartbeat } from './heartbeat';
 import { worldFor } from './worlds';
 import { hudShell, castCard, practiceTag } from './hud.ts';
@@ -57,6 +60,10 @@ let pickClicks = 0;
 /** The accusation being built on the report page of a talk case. */
 let accuseDraft: { character: string | null; quotes: string[] } = { character: null, quotes: [] };
 const resetTalkView = () => { pick = null; pickClicks = 0; accuseDraft = { character: null, quotes: [] }; };
+/** True for a replay page (set in boot()): read-only, driven by the replay bar. Every replay branch sits behind it. */
+let replayMode = false;
+/** Milliseconds since the game start at the frame on screen; stands in for the clock in replay mode. */
+let replayAt: number | null = null;
 let busy = false;
 let pendingCharacter: string | null = null;
 let introVisible = true;
@@ -116,6 +123,7 @@ const failed = () => plain('main.failed');
 
 /** One fetch of /api/`path`; the status and the JSON body (null when it is not JSON) come back whatever the status. */
 async function apiRaw(path: string, body?: object): Promise<{ ok: boolean; status: number; data: any }> {
+  if (replayMode && body) throw new Error(failed()); // a replay never sends a mutating request
   const response = await fetch(`/api/${path}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
   const data = await response.json().catch(() => null);
   return { ok: response.ok, status: response.status, data };
@@ -193,6 +201,7 @@ function onStreamLine(s: LiveStream, line: { t?: string; [key: string]: unknown 
  * NDJSON lines go to `onLine` with the live stream; `onTick` runs after each typing step.
  */
 async function streamAction(path: string, body: object, kind: LiveStream['kind'], character: string, onLine: (s: LiveStream, line: StreamLine) => CaseState | null, onTick?: (s: LiveStream) => void): Promise<CaseState> {
+  if (replayMode) throw new Error(failed());
   const abort = new AbortController();
   const response = await fetch(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, stream: true }), signal: abort.signal });
   if (!isNdjson(response.headers.get('Content-Type')) || !response.body) {
@@ -264,6 +273,7 @@ function startWatch() {
 }
 
 async function watchRequest() {
+  if (replayMode) return;
   const s = liveStream?.kind === 'interview' ? liveStream : null;
   const eventId = s?.fold.questionEventId();
   if (!s || s.watching || !eventId || state.tools?.inspect === false) return;
@@ -290,7 +300,7 @@ async function watchRequest() {
 
 /** Runs one player action. Returns false when it failed or when the reply started the escape; onSuccess runs for any reply the server accepted. */
 async function action(name: string, payload: object = {}, onSuccess?: () => void, send: (path: string, body: object) => Promise<any> = api) {
-  if (busy || escaping) return false;
+  if (replayMode || busy || escaping) return false;
   busy = true;
   errorMessage = '';
   render();
@@ -386,7 +396,7 @@ async function runEscape(fresh: CaseState) {
 
 async function poll() {
   const session = state?.session;
-  if (!session?.alarm || session.status !== 'active' || escaping || busy || document.visibilityState !== 'visible') return;
+  if (replayMode ||!session?.alarm || session.status !== 'active' || escaping || busy || document.visibilityState !== 'visible') return;
   try {
     const fresh: CaseState = await api('state');
     if (!receive(fresh) && fresh.session?.id === state.session?.id && fresh.session?.alarm) state.session!.alarm = fresh.session.alarm;
@@ -395,6 +405,7 @@ async function poll() {
 }
 
 function detectiveSync() {
+  if (replayMode) return;
   const typing = document.activeElement?.id === 'question' && Boolean((document.activeElement as HTMLTextAreaElement).value.trim());
   const pose: Pose = Date.now() < speakingUntil ? 'speaking' : typing ? 'thinking' : 'listening';
   station?.detective(pose);
@@ -425,7 +436,7 @@ async function shell() {
     renderPreview();
   });
   document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape') return;
+    if (event.key !== 'Escape' || replayMode) return;
     if (document.querySelector('#case-switch, #reset-confirm, #team-switch, #leaderboard')) closeOverlay();
     else if (dialogueOpen) closeDialogue();
   });
@@ -440,7 +451,7 @@ async function shell() {
 /** The session clock, in every `#elapsed` and `[data-elapsed]` element. */
 function elapsedText(): string {
   if (!state?.session) return '0:00';
-  const end = state.session.verdict?.submittedAt || new Date().toISOString();
+  const end = state.session.verdict?.submittedAt || (replayAt === null ? new Date().toISOString() : new Date(Date.parse(state.session.startedAt) + replayAt).toISOString());
   const seconds = Math.max(0, Math.floor((Date.parse(end) - Date.parse(state.session.startedAt)) / 1000));
   return mmss(seconds);
 }
@@ -501,7 +512,7 @@ function syncNavText() {
 }
 
 async function visit(location: LocationId) {
-  if (busy || introVisible) return;
+  if (replayMode || busy || introVisible) return;
   stopTalking();
   threadOpen = false;
   // The Quotes page is client-only: nothing to tell the server.
@@ -520,13 +531,14 @@ function closeDialogue() {
 }
 
 function go(location: LocationId) {
-  if (busy || !state.session) return;
+  if (replayMode || busy || !state.session) return;
   stopTalking();
   threadOpen = false;
   void visit(location);
 }
 
 async function onClick(event: MouseEvent) {
+  if (replayMode) return; // the replay bar is the only control
   if (liveStream && (event.target as HTMLElement).closest('[data-stream-bubble]')) { liveStream.typer.revealAll(); patchStream(); return; }
   if (state?.talk && await onTalkClick(event.target as HTMLElement)) return;
   const button = (event.target as HTMLElement).closest<HTMLElement>('button');
@@ -608,7 +620,7 @@ function syncWalking() {
   const session = state?.session;
   const mapView = app.dataset.view !== 'lineup';
   const overlay = document.querySelector('#case-switch, #reset-confirm, #team-switch, #leaderboard');
-  station?.setEnabled(Boolean(session && !escaping && !introVisible && !busy && mapView && !overlay));
+  station?.setEnabled(Boolean(!replayMode && session && !escaping && !introVisible && !busy && mapView && !overlay));
   station?.setCovered(!mapView || introVisible || !!document.querySelector('#case-switch, #reset-confirm, #team-switch, #leaderboard'));
 }
 
@@ -616,7 +628,7 @@ function render() {
   if (!state || !document.querySelector('#panel')) return;
   const session = state.session;
   if (!session) { panel = 'briefing'; introVisible = true; }
-  if (session?.status === 'closed') markSolved(session.caseId);
+  if (session?.status === 'closed' && !replayMode) markSolved(session.caseId);
   renderWorld();
   document.querySelector('#case-headline')!.textContent = state.copy.headline;
   document.title = plain('main.docTitle', { title: state.title });
@@ -864,7 +876,7 @@ const pause = (ms: number) => new Promise<void>(resolve => { const t = setTimeou
 
 /** Let them talk: opens the thread, then asks for one line at a time until the round ends or the player does something else. */
 async function talk() {
-  if (busy || talking || !state.session) return;
+  if (replayMode || busy || talking || !state.session) return;
   clearTimeout(bubbleTimer);
   threadOpen = true;
   dialogueOpen = true;
@@ -895,7 +907,7 @@ async function talk() {
 
 /** One path for every way of asking: a topic button, a follow-up about picked words, or typed text. */
 async function askQuestion(how: { topic?: string; about?: { line: string; text: string } } = {}) {
-  if (busy || escaping || !ids().includes(panel)) return;
+  if (replayMode || busy || escaping || !ids().includes(panel)) return;
   const character: string = panel;
   stopTalking();
   pendingCharacter = character;
@@ -1136,6 +1148,180 @@ function nextCase() {
   return [...catalog.slice(at + 1), ...catalog.slice(0, Math.max(at, 0))].find(row => !solved.has(row.id));
 }
 
+// ---- Replay mode: a read-only page driven by the replay director. Nothing below runs in live play. ----
+
+let replayData: ReplayData | null = null;
+let replayBeats: Beat[] = [];
+let replayShowToken = 0;
+let replayCaption: HTMLElement | null = null;
+let replaySpeed = () => 1;
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+function replayFail() {
+  document.documentElement.dataset.replay = 'error';
+  app.innerHTML = `<div class="access-screen"><div class="reset-card" role="alert"><p>${t('hud.replay.notFound')}</p></div></div>`;
+}
+
+async function bootReplay(params: ReplayParams) {
+  document.documentElement.dataset.replay = 'paused';
+  let data: ReplayData;
+  try {
+    data = await api(`replay/${encodeURIComponent(params.id)}?key=${encodeURIComponent(params.key)}`);
+    if (!data?.meta || !Array.isArray(data.frames) || !data.frames.length || !data.frames[0].view) throw new Error('empty');
+  } catch { replayFail(); return; }
+  try {
+    data = { ...data, frames: resolveViews(data.frames) };
+    replayData = data;
+    replayBeats = planBeats(data.frames);
+    state = data.frames[0].view;
+    teamName = data.meta.team ?? '';
+    drafts = blankDrafts();
+    introVisible = false;
+    panel = 'briefing';
+    dialogueOpen = true;
+    await shell();
+    // Nothing in the page may act on the game: clicks, keys and submits inside the app stop here, before any handler.
+    for (const type of ['click', 'dblclick', 'submit', 'keydown']) {
+      app.addEventListener(type, event => {
+        const key = (event as KeyboardEvent).key ?? '';
+        if (type === 'keydown' && (key === 'Tab' || key.startsWith('Arrow') || key.startsWith('Page'))) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }, true);
+    }
+    const director = createDirector({ data, show: showBeat, speed: params.speed });
+    replaySpeed = () => director.state().speed;
+    replayCaption = document.createElement('div');
+    replayCaption.id = 'replay-caption';
+    replayCaption.setAttribute('aria-live', 'polite');
+    document.body.append(replayCaption);
+    director.onChange(s => { document.documentElement.dataset.replay = s.done ? 'done' : s.playing ? 'playing' : 'paused'; });
+    if (params.chrome) {
+      const host = document.createElement('div');
+      host.id = 'replay-bar';
+      document.body.append(host);
+      bindReplayBar(host, Object.assign(director, { meta: { title: data.meta.title ?? state.title, player: data.meta.player, contentChanged: data.meta.contentChanged } }));
+    }
+    render();
+    if (params.autoplay) void director.play();
+  } catch { replayFail(); }
+}
+
+/** One beat on screen. `view` is the public view the player had; the local UI variables follow the beat, then render() draws. */
+async function showBeat(beat: Beat, view: CaseState, instant: boolean): Promise<void> {
+  const data = replayData!;
+  const token = ++replayShowToken;
+  const stale = () => token !== replayShowToken;
+  const character = beat.character && ids().includes(beat.character) ? beat.character : null;
+  stopStream();
+  busy = false;
+  pendingCharacter = null;
+  drafts = blankDrafts();
+  reportDraft = freshDraft(); // the lineup draft shows on the verdict beat only
+  errorMessage = '';
+  station.clearBubbles();
+  if (beat.kind !== 'note' && replayCaption) replayCaption.innerHTML = '';
+  if (beat.kind === 'note') {
+    if (instant) {
+      // A note leaves the screen as it was: bring up the screen of the beat before it first.
+      const at = replayBeats.findIndex(b => b.frame === beat.frame);
+      const before = replayBeats.slice(0, Math.max(0, at)).reverse().find(b => b.kind !== 'note');
+      if (before) await showBeat(before, data.frames[before.frame].view, true);
+      if (before) { if (replayShowToken !== token + 1) return; replayShowToken = token; }
+    }
+    state = view;
+    replayAt = data.frames[beat.frame].at;
+    if (replayCaption) replayCaption.innerHTML = noteMarkup(data.meta.player ?? '', beat.text ?? '');
+    render();
+    return;
+  }
+  state = view;
+  replayAt = data.frames[beat.frame].at;
+  introVisible = false;
+  threadOpen = false;
+  evidenceFocus = null;
+  switch (beat.kind) {
+    case 'briefing':
+      panel = 'briefing'; dialogueOpen = true; render();
+      await station.walkTo('briefing', { instant });
+      return;
+    case 'walk':
+      if (!character) return;
+      panel = character; dialogueOpen = false; render();
+      await station.walkTo(character, { instant });
+      if (stale()) return;
+      dialogueOpen = true; render();
+      return;
+    case 'evidence': {
+      const where = beat.text ?? 'evidence';
+      panel = 'evidence'; evidenceFocus = evidenceIdOf(where); dialogueOpen = false; render();
+      await station.walkTo(where, { instant });
+      if (stale()) return;
+      dialogueOpen = true; render();
+      return;
+    }
+    case 'question':
+    case 'answer':
+    case 'reasoning': {
+      if (!character) { render(); return; }
+      panel = character; dialogueOpen = true;
+      if (instant) { render(); await station.walkTo(character, { instant: true }); return; }
+      if (beat.kind === 'reasoning') { render(); station.think(character); return; }
+      if (beat.kind === 'question') {
+        pendingCharacter = character; drafts[character] = beat.text ?? ''; busy = true;
+        render(); station.detective('speaking'); station.think(character);
+        return;
+      }
+      await typeAnswer(character, view, beat.text ?? '', stale);
+      return;
+    }
+    case 'thread':
+      threadOpen = true; dialogueOpen = true; render();
+      if (!instant && beat.character) station.say(beat.character, beat.text ?? '');
+      return;
+    case 'verdict': {
+      // The frame's own view is the closed game; the lineup shows the game as it stood just before.
+      const frame = data.frames[beat.frame];
+      const open = beat.frame > 0 ? data.frames[beat.frame - 1].view : null;
+      if (open?.session?.status === 'active') state = open;
+      const v = frame.verdict;
+      reportDraft = { roles: Object.fromEntries(Object.entries(v?.roles ?? {}).map(([id, role]) => [id, String(role)])), confidence: Number(v?.confidence ?? 70), explanation: v?.explanation ?? '' };
+      panel = 'report'; dialogueOpen = true; render();
+      return;
+    }
+    case 'debrief':
+      panel = 'report'; dialogueOpen = true; render();
+      return;
+  }
+}
+
+/** Types one answer into the dialogue like the live stream does, then shows the real view. */
+async function typeAnswer(character: string, view: CaseState, text: string, stale: () => boolean) {
+  const turns = view.session?.interviews[character] ?? [];
+  const last = turns[turns.length - 1];
+  if (!last || !view.session) { render(); return; }
+  const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // The answer is not in the chat yet: its turn comes off while the question shows pending.
+  state = { ...view, session: { ...view.session, interviews: { ...view.session.interviews, [character]: turns.slice(0, -1) } } };
+  pendingCharacter = character; drafts[character] = last.question; busy = true;
+  const s: LiveStream = { kind: 'interview', character, fold: createStreamFold(), typer: createTyper(reduced), watching: false, timer: undefined, speakGate: () => false, spoke: false };
+  s.typer.set(text);
+  liveStream = s;
+  render();
+  station.speak(character, text);
+  station.detective('listening');
+  while (s.typer.pending()) {
+    await sleep(30 / replaySpeed());
+    if (stale()) return;
+    s.typer.tick();
+    patchStream();
+  }
+  if (stale()) return;
+  stopStream();
+  state = view; busy = false; pendingCharacter = null;
+  render();
+}
+
 let stopHeartbeat: (() => void) | undefined;
 /** The sponsor intro is checked once per page load; boot() runs again after the access code and the check-in. */
 let splashChecked = false;
@@ -1143,6 +1329,8 @@ let splashChecked = false;
 async function boot() {
   try {
     await loadText();
+    const replayParams = parseReplayParams(location.search);
+    if (replayParams) { replayMode = true; await bootReplay(replayParams); return; }
     if (!splashChecked) {
       splashChecked = true;
       if (wantSplash(new URLSearchParams(location.search), splashSeen())) { await playSplash(app); markSplashSeen(); }

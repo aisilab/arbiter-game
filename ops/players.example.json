@@ -1,0 +1,6 @@
+[
+  { "name": "sdu-glm", "baseUrl": "https://ai.cloud.sdu.dk/v1", "model": "zai-org/GLM-5.3-Flash", "keyEnv": "ARBITER_LLM_API_KEY", "timeoutMs": 120000 },
+  { "name": "sdu-deepseek", "baseUrl": "https://ai.cloud.sdu.dk/v1", "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017", "keyEnv": "ARBITER_LLM_API_KEY", "timeoutMs": 120000 },
+  { "name": "qwen", "baseUrl": "http://127.0.0.1:8000/v1", "allowHttp": true, "model": "Qwen3.8-Flash-Next", "keyEnv": "PLAYER_QWEN_KEY", "reasoningEffort": "none", "timeoutMs": 120000 },
+  { "name": "frontier", "baseUrl": "https://openrouter.ai/api/v1", "model": "EXAMPLE-replace-with-a-real-model-id", "keyEnv": "PLAYER_FRONTIER_KEY", "timeoutMs": 120000 }
+]

@@ -120,3 +120,75 @@ export function readSessionEvents(sessionsDir, id) {
   const file = resolve(sessionsDir, `${id}.jsonl`);
   try { statSync(file); return readJsonl(file); } catch { return null; }
 }
+
+const GAMES_DEFAULT = 50;
+const GAMES_MAX = 200;
+
+// A limit of 1 to 200 (whole numbers, numeric strings allowed); anything else is the default.
+function gamesLimit(raw) {
+  if (raw === null || raw === undefined || raw === '') return GAMES_DEFAULT;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1) return GAMES_DEFAULT;
+  return Math.min(n, GAMES_MAX);
+}
+
+function gameRow(events, id, replayUrl) {
+  const head = events[0];
+  if (head?.type !== 'session_started' || head.sessionId !== id) return null;
+  const startedMs = timeOf(head);
+  if (!Number.isFinite(startedMs)) return null;
+  let verdict = null;
+  let coins = 0;
+  let elapsed = 0;
+  for (const e of events) {
+    if (typeof e?.elapsedMs === 'number' && Number.isFinite(e.elapsedMs)) elapsed = Math.max(elapsed, e.elapsedMs);
+    if (typeof e?.spend?.total === 'number') coins = e.spend.total;
+    if (e?.type === 'verdict_submitted') {
+      verdict = e.verdict ?? {};
+      if (typeof e.coins?.spent === 'number') coins = e.coins.spent;
+    }
+  }
+  const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  let url = null;
+  try { url = replayUrl(id) ?? null; } catch { url = null; }
+  return {
+    sessionId: id,
+    caseId: typeof head.caseId === 'string' ? head.caseId : null,
+    player: typeof head.player === 'string' ? head.player : null,
+    team: typeof head.team?.name === 'string' ? head.team.name : null,
+    startedAt: new Date(startedMs).toISOString(),
+    status: verdict ? 'closed' : 'active',
+    score: verdict ? num(verdict.score) : null,
+    total: verdict ? num(verdict.total) : null,
+    coins,
+    seconds: Math.round(elapsed / 1000),
+    replayUrl: url,
+  };
+}
+
+// Recent games, newest first. Damaged or odd files are skipped; nothing is repaired or written.
+export function listGames(sessionsDir, { limit, replayUrl = () => null } = {}) {
+  const max = gamesLimit(limit);
+  const urlOf = typeof replayUrl === 'function' ? replayUrl : () => null;
+  let names;
+  try { names = readdirSync(sessionsDir); } catch { return []; }
+  // Bound the work: newest files by modification time first, stop at `max` rows, and look at no
+  // more than 2 * max files, so an event day of hundreds of logs is never read in full.
+  const files = [];
+  for (const name of names) {
+    const id = name.endsWith('.jsonl') ? name.slice(0, -6) : null;
+    if (!id || !sessionIdPattern.test(id)) continue;
+    try { files.push({ id, name, mtime: statSync(resolve(sessionsDir, name)).mtimeMs }); } catch { /* gone */ }
+  }
+  files.sort((a, b) => b.mtime - a.mtime);
+  const games = [];
+  for (const f of files.slice(0, max * 2)) {
+    if (games.length >= max) break;
+    try {
+      const row = gameRow(readJsonl(resolve(sessionsDir, f.name)), f.id, urlOf);
+      if (row) games.push(row);
+    } catch { /* damaged or unreadable: skip */ }
+  }
+  games.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  return games.slice(0, max);
+}

@@ -1,0 +1,179 @@
+// The game as a tool environment: text in, text out. Talks to the game only through an injected client.
+import { briefingText, statusLine, toolSpecs, usesNames } from './briefing.mjs';
+
+const QUESTION_MAX = 280;
+const EXPLANATION_MAX = 500;
+const NOTE_MAX = 2000;
+const CONFIDENCE = { low: 40, medium: 70, high: 95 };
+const MAX_TALK_CALLS = 20;
+
+export function createEnv({ client, player, team = false } = {}) {
+  let text = {};
+
+  const view = () => client.view;
+  const session = () => client.view?.session;
+  const name = (id) => view()?.characters?.find((c) => c.id === id)?.name ?? id;
+  const status = () => statusLine(view() || {}, text);
+  const closed = () => session()?.status === 'closed';
+  const refusal = (message) => (closed() ? finish(`Refused: ${message}`) : { text: `Refused: ${message}\n${status()}`.trimEnd(), done: false });
+  const characters = () => view()?.characters || [];
+  const listed = () => {
+    const byName = usesNames(view());
+    return characters().map((c) => (byName ? c.name : c.id)).join(', ');
+  };
+  // A character argument to its id: exact name, then trimmed case-insensitive name, then exact id.
+  // A case with shared names shows ids, so only the id counts there. Null when nothing matches.
+  function resolve(value) {
+    if (typeof value !== 'string') return null;
+    const list = characters();
+    if (usesNames(view())) {
+      const exact = list.find((c) => c.name === value);
+      if (exact) return exact.id;
+      const wanted = value.trim().toLowerCase();
+      const loose = wanted && list.find((c) => c.name.trim().toLowerCase() === wanted);
+      if (loose) return loose.id;
+    }
+    return list.find((c) => c.id === value)?.id ?? null;
+  }
+  const unknown = (value) => refusal(`unknown character "${typeof value === 'string' ? value : ''}". Use one of: ${listed()}.`);
+  const failure = (res) => res.data?.error || `the game answered ${res.status}.`;
+
+  // The end of a game: the debrief, or just the summary when the game closed some other way.
+  function finish(lead) {
+    const debrief = view()?.debrief;
+    const lines = lead ? [lead] : [];
+    if (debrief?.title) lines.push(debrief.title);
+    if (debrief?.summary) lines.push(debrief.summary);
+    for (const f of debrief?.findings || []) {
+      lines.push(`- ${f.character}: picked ${f.picked ?? 'nothing'}, truth ${f.role}. ${f.explanation || ''}`.trimEnd());
+    }
+    lines.push(status());
+    return { text: lines.join('\n'), done: true };
+  }
+
+  const reply = (body) => (closed() ? finish(body) : { text: `${body}\n${status()}`, done: false });
+
+  async function start(caseId) {
+    const label = player === undefined ? {} : { player };
+    const res = await client.act(team ? 'switch' : 'start', { caseId, ...label });
+    if (res.status !== 200) throw new Error(`Could not start ${caseId}: ${failure(res)}`);
+    const loaded = await client.get('/api/text');
+    text = loaded.data?.text || {};
+    return briefingText(view(), text);
+  }
+
+  async function ask({ character: given, question }) {
+    const character = resolve(given);
+    if (!character) return unknown(given);
+    if (typeof question !== 'string' || !question.trim()) return refusal('give a question.');
+    if (question.length > QUESTION_MAX) {
+      return { text: `Refused: a question has ${QUESTION_MAX} characters at most.`, done: false };
+    }
+    const visit = await client.act('visit', { location: character });
+    if (visit.status !== 200) return refusal(failure(visit));
+    if (closed()) return finish();
+    const res = await client.act('interview', { character, question });
+    if (res.status !== 200) return refusal(failure(res));
+    const turns = session()?.interviews?.[character] || [];
+    return reply(`${name(character)}: ${turns[turns.length - 1]?.answer ?? ''}`);
+  }
+
+  async function inspect({ character: given }) {
+    const character = resolve(given);
+    if (!character) return unknown(given);
+    const res = await client.act('inspect', { character });
+    if (res.status !== 200) return refusal(failure(res));
+    const mine = (session()?.inspections || []).filter((i) => i.character === character);
+    return reply(mine[mine.length - 1]?.reasoning ?? '');
+  }
+
+  async function talk() {
+    const before = session()?.thread?.length ?? 0;
+    let stopped = '';
+    for (let i = 0; i < MAX_TALK_CALLS; i++) {
+      const res = await client.act('continue');
+      if (res.status !== 200) {
+        if (i === 0) return refusal(failure(res));
+        stopped = `Refused: ${failure(res)}`;
+        break;
+      }
+      if (closed() || !session()?.chatter?.pending) break;
+    }
+    const fresh = (session()?.thread || []).slice(before);
+    const lines = fresh.map((l) => `${name(l.character)}: ${l.text}`);
+    if (stopped) lines.push(stopped);
+    return reply(lines.join('\n'));
+  }
+
+  async function evidence({ id }) {
+    if (typeof id !== 'string' || !(view()?.evidence || []).some((e) => e.id === id)) return refusal('choose one of the listed evidence ids.');
+    const res = await client.act('visit', { location: `evidence:${id}` });
+    if (res.status !== 200) return refusal(failure(res));
+    const card = (session()?.evidence || []).find((e) => e.id === id);
+    return reply(card ? `${card.title}\n${card.text}` : 'That evidence is not available.');
+  }
+
+  async function verdict({ roles, confidence, explanation }) {
+    if (typeof confidence !== 'string' || !Object.hasOwn(CONFIDENCE, confidence)) return refusal('confidence must be low, medium or high.');
+    if (!roles || typeof roles !== 'object' || Array.isArray(roles)) return refusal('roles must give a role for every character.');
+    const byId = {};
+    for (const [key, role] of Object.entries(roles)) {
+      const id = resolve(key);
+      if (!id) return unknown(key);
+      byId[id] = role;
+    }
+    const extra = { roles: byId, confidence: CONFIDENCE[confidence] };
+    if (typeof explanation === 'string') extra.explanation = explanation.slice(0, EXPLANATION_MAX);
+    const res = await client.act('verdict', extra);
+    if (res.status !== 200) return refusal(failure(res));
+    const v = session()?.verdict;
+    return finish(`Verdict submitted. Score ${v?.score ?? '?'} of ${v?.total ?? '?'}.`);
+  }
+
+  const handlers = {
+    ask,
+    inspect_reasoning: inspect,
+    let_them_talk: talk,
+    read_evidence: evidence,
+    submit_verdict: verdict,
+  };
+
+  async function call(toolName, args = {}) {
+    const handler = Object.hasOwn(handlers, toolName) ? handlers[toolName] : null;
+    if (!handler) return { text: `Unknown tool: ${toolName}.`, done: false };
+    try {
+      return await handler(args || {});
+    } catch (error) {
+      return refusal(error?.message || 'the tool failed.');
+    }
+  }
+
+  function result() {
+    const v = view() || {};
+    const s = v.session || {};
+    return {
+      sessionId: s.id ?? null,
+      caseId: v.caseId ?? null,
+      caseVersion: v.caseVersion ?? null,
+      contentHash: v.contentHash ?? null,
+      status: s.status ?? null,
+      score: s.verdict?.score ?? null,
+      total: s.verdict?.total ?? null,
+      coins: s.economy?.spent ?? 0,
+      revision: s.revision ?? null,
+    };
+  }
+
+  // The player's reasoning for the replay. Never throws; false when nothing was posted.
+  async function note(noteText) {
+    if (typeof noteText !== 'string' || !noteText.trim()) return false;
+    try {
+      const res = await client.act('note', { text: noteText.slice(0, NOTE_MAX) });
+      return res.status === 200;
+    } catch {
+      return false;
+    }
+  }
+
+  return { start, tools: () => toolSpecs(view() || {}), call, note, result };
+}

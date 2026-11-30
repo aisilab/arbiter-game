@@ -3,7 +3,7 @@
   "formatter": { "enabled": false },
   "assist": { "enabled": false },
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": { "includes": ["server/**/*.mjs", "scripts/**/*.mjs", "client/**/*.ts", "tests/**/*.mjs", "*.mjs", "*.ts"] },
+  "files": { "includes": ["server/**/*.mjs", "scripts/**/*.mjs", "client/**/*.ts", "tests/**/*.mjs", "player/**/*.mjs","*.mjs", "*.ts"] },
   "linter": {
     "enabled": true,
     "rules": {

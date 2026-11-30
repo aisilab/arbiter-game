@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { RequestError } from './session.mjs';
 import { ADMIN_PURPOSE, WindowCounter, adminKey, clientAddress, signToken, verifyToken } from './identity.mjs';
 import { readJsonBody, safeEqual, sendJson } from './http-util.mjs';
-import { diskFreeBytes } from './monitor-sources.mjs';
+import { diskFreeBytes, listGames } from './monitor-sources.mjs';
 import { ContentError } from './content.mjs';
 import { InterviewProviderError } from './errors.mjs';
 import { castCharacters, identityCast, publicView } from './cases.mjs';
@@ -42,7 +42,7 @@ function loadPage(dir) {
   return files;
 }
 
-export function createAdmin({ token, monitor = null, tickMs = 1000, pageDir = new URL('./admin/', import.meta.url), router = null, content = null, secret = randomBytes(32).toString('hex'), investigations, registry, dataDir, probeMessages = [], allowedHosts = [], readSystem = () => [], onSystem = () => {}, resetEvent = null, leaderboard = null, boardUrl = '', trustProxy = false }) {
+export function createAdmin({ token, monitor = null, tickMs = 1000, pageDir = new URL('./admin/', import.meta.url), router = null, content = null, secret = randomBytes(32).toString('hex'), investigations, registry, dataDir, probeMessages = [], allowedHosts = [], readSystem = () => [], onSystem = () => {}, resetEvent = null, leaderboard = null, boardUrl = '', trustProxy = false, replayUrl = () => null }) {
   if (typeof token !== 'string' || !token) throw new Error('An admin token is required.');
   // `token` is the admin password. A Bearer header or a signed cookie both open the panel.
   const key = adminKey(secret, token);
@@ -314,6 +314,11 @@ export function createAdmin({ token, monitor = null, tickMs = 1000, pageDir = ne
       if (path === '/admin/stream') {
         if (req.method !== 'GET') throw new RequestError(405, 'Method not allowed.');
         return stream(req, res);
+      }
+      if (path === '/admin/games') {
+        if (req.method !== 'GET') throw new RequestError(405, 'Method not allowed.');
+        const limit = new URL(req.url, 'http://x').searchParams.get('limit');
+        return send(res, 200, { games: listGames(join(dataDir, 'sessions'), { limit, replayUrl }) });
       }
       const sid = req.method === 'GET' ? /^\/admin\/sessions\/([^/]+)$/.exec(path)?.[1] : undefined;
       if (sid && sid !== 'pause') {

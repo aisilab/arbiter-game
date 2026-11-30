@@ -3,7 +3,7 @@ import { el as mk, mmss, pad2 } from './dom.js';
 const MESSAGE_KINDS = ['question', 'answer', 'failure'];
 const MAX_DOM = 1000;
 const MAX_KEEP = 5000;
-const ARROWS = { question: '→', answer: '←', failure: '✕', chatter: '↔', inspect: '◎' };
+const ARROWS = { question: '→', answer: '←', failure: '✕', chatter: '↔', inspect: '◎', note: '✎' };
 
 export function matches(row, f = {}) {
   if (f.sessionId && row.sessionId !== f.sessionId) return false;
@@ -200,6 +200,7 @@ export function createLog(root, { api, panel }) {
   chips();
 
   return {
+    openPanel,
     setCatalog(c) { catalog = c || []; fillCases(); rerender(); },
     add(rows) {
       const fl = filter();

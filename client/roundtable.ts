@@ -534,6 +534,12 @@ export class Roundtable extends Phaser.Scene {
     this.overlay?.querySelectorAll('.roundtable-tag').forEach(el => el.classList.toggle('active', (el as HTMLElement).dataset.actor === id));
   }
 
+  /** Replay: the table has no walking; the speaker is simply marked. */
+  walkTo(id: string): Promise<void> {
+    this.focus(id);
+    return Promise.resolve();
+  }
+
   /** The friend thinks until think(null); you talk for a moment, as you are the one who asked. */
   think(id: string | null) {
     this.actors.forEach(v => { v.thinking = false; });

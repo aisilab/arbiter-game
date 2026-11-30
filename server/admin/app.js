@@ -7,6 +7,7 @@ import { createSeries } from './series.js';
 import { renderChart } from './charts.js';
 import * as controls from './controls.js';
 import { renderBoard } from './board.js';
+import { createGames } from './games.js';
 import { renderWatch } from './watch.js';
 import { mountSignIn } from './signin.js';
 import { initPanels, setBadge } from './panels.js';
@@ -67,6 +68,8 @@ function start() {
   }
 
   const log = logMod.createLog($('log'), { api, panel: $('player-panel') });
+  const gamesList = createGames($('games'), { api, openPanel: (id) => log.openPanel(id) });
+  $('games-refresh')?.addEventListener('click', () => gamesList.refresh());
   const bar = createBar($('bar'), { api });
   const series = createSeries();
 
@@ -222,6 +225,7 @@ function start() {
     attempt = 0;
     connect();
     loadLinks();
+    gamesList.load();
   };
   async function loadLinks() {
     const link = $('board-link');

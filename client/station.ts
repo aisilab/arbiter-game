@@ -106,6 +106,8 @@ export class Station extends Phaser.Scene {
   private layout: StageLayout = windowLayout();
   private resizeBound = false;
   private moving = false;
+  // A replay walk: the detective is moved along a line by update(); keys are ignored meanwhile.
+  private autoWalk?: { fx: number; fy: number; tx: number; ty: number; start: number; ms: number; done: () => void };
   private lastX = 0;
   private lastY = 0;
   private world: WorldPack = worldFor('grove');
@@ -1044,7 +1046,26 @@ export class Station extends Phaser.Scene {
     this.game.events.off(Phaser.Core.Events.POST_RENDER, this.sleepAfterRender);
     this.sleepAfterRender = undefined;
   }
+  /** Replay: walk the detective to a stop ('briefing', a character id, 'evidence:<id>' or 'evidence') in at most 1.5 s. */
+  walkTo(stop: string, options: { instant?: boolean } = {}): Promise<void> {
+    this.autoWalk?.done(); // a new walk settles the running one
+    const to = stop === 'evidence' ? Object.entries(this.stops).find(([k]) => k.startsWith('evidence:'))?.[1] : this.stops[stop];
+    if (!to || !this.player) return Promise.resolve();
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    const dist = Math.hypot(to.x - this.player.x, to.y - this.player.y);
+    if (options.instant || reducedMotion.matches || dist < 1) {
+      body.reset(to.x, to.y);
+      this.lastX = this.player.x; this.lastY = this.player.y; this.moving = false;
+      this.walk?.reset(this.player.x, this.player.y);
+      this.stride = motion.STANDING;
+      return Promise.resolve();
+    }
+    return new Promise<void>(resolve => {
+      this.autoWalk = { fx: this.player.x, fy: this.player.y, tx: to.x, ty: to.y, start: -1, ms: Math.min(1500, dist / 120 * 1000), done: () => { this.autoWalk = undefined; resolve(); } };
+    });
+  }
   resetPosition() {
+    this.autoWalk?.done();
     this.npcs.forEach(npc => npc.reset());
     if (this.player) {
       (this.player.body as Phaser.Physics.Arcade.Body).reset(this.stops.briefing.x, this.stops.briefing.y);
@@ -1059,7 +1080,15 @@ export class Station extends Phaser.Scene {
     const body = this.player.body as Phaser.Physics.Arcade.Body;
     body.setVelocity(0);
     let dx = 0, dy = 0;
-    if (this.enabled && !this.typing()) {
+    const auto = this.autoWalk;
+    if (auto) {
+      if (auto.start < 0) auto.start = time;
+      const t = Math.min(1, (time - auto.start) / auto.ms);
+      dx = Math.sign(auto.tx - auto.fx); dy = Math.sign(auto.ty - auto.fy);
+      this.direction = Math.abs(auto.tx - auto.fx) > Math.abs(auto.ty - auto.fy) ? dx > 0 ? 'right' : 'left' : dy > 0 ? 'down' : 'up';
+      body.reset(auto.fx + (auto.tx - auto.fx) * t, auto.fy + (auto.ty - auto.fy) * t);
+      if (t >= 1) { dx = 0; dy = 0; auto.done(); }
+    } else if (this.enabled && !this.typing()) {
       dx = Number(this.cursors.right.isDown || this.keys.D.isDown) - Number(this.cursors.left.isDown || this.keys.A.isDown);
       dy = Number(this.cursors.down.isDown || this.keys.S.isDown) - Number(this.cursors.up.isDown || this.keys.W.isDown);
       if (dx || dy) { body.setVelocity(dx, dy).velocity.normalize().scale(120); this.direction = Math.abs(dx) > Math.abs(dy) ? dx > 0 ? 'right' : 'left' : dy > 0 ? 'down' : 'up'; }
