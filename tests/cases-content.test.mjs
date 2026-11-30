@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import banana from '../server/cases/banana-mystery.mjs';
 import { cases } from '../server/cases/index.mjs';
-import { defineCase, resolve, identityCast } from '../server/cases.mjs';
-import { minimalCase, partCase, agentWorlds } from './fixtures/minimal-case.mjs';
+import { defineCase as defineWith, resolve, identityCast } from '../server/cases.mjs';
+import { minimalCase, partCase, agentWorlds, testWorlds } from './fixtures/minimal-case.mjs';
+
+// The live worlds plus the 3-character test tower, unless a test passes its own worlds.
+const defineCase = (data, options = {}) => defineWith(data, { worlds: testWorlds, ...options });
 
 const bananaCast = { momo: 'carrier', pip: 'planner', nori: 'lookout', kiki: 'minder' };
 

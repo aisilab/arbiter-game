@@ -1,7 +1,6 @@
 /* Game-first HUD. Loads after every other stylesheet, so equal-specificity rules here win.
    Tokens: ink #0F1B22, edge #355A6B, cream #F4EBD3, muted #A9BEC6, gold #F4B740, sky #5CC8F5, parchment #FFF6DE, text ink #18252D. */
 html[data-theme="grove"] { --accent: #8CC56A; --sky: #BFE0EE; --ground: #A7CF7E; }
-html[data-theme="tower"] { --accent: #B9A2EE; --sky: #DCD3F2; --ground: #A99BD0; }
 html { --accent: #8CC56A; --sky: #BFE0EE; --ground: #A7CF7E; }
 html, body { background: #0F1B22; color: #F4EBD3; }
 body { font-family: var(--font); font-variant-numeric: tabular-nums; }

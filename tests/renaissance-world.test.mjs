@@ -21,7 +21,6 @@ test('renaissance pack fields', () => {
   assert.deepEqual(w.figures.anchor, { x: 66, y: 185 });
   assert.equal(w.figures.anchor.x * 2, w.figures.frame.w);
   assert.equal(w.figures.scale, 1 / 3);
-  assert.equal(w.figures.walkFrames, undefined);
   assert.equal(w.figures.walkSheet.url, '/assets/renaissance/characters/scout-walk.png');
   assert.deepEqual(w.figures.stopProps, { briefing: 'scroll', report: 'seal' });
   assert.deepEqual(w.backdrop, { url: '/assets/renaissance/town-square.png', width: 1536, height: 1024, scale: 1 / 3, x: -16, y: 0, fill: '#2a2018' });
@@ -95,7 +94,6 @@ test('vial_gesture: only the apothecary, only for her work, played in, held for 
 test('stop_props_default: department keeps case-folder and notebook and its layout', () => {
   const d = worldFor('department');
   assert.deepEqual(stopPropsOf(d.figures), { briefing: 'case-folder', report: 'notebook' });
-  assert.equal(d.figures.walkFrames, undefined);
   assert.deepEqual(d.stops, { report: { x: 216, y: 296 }, briefing: { x: 240, y: 320 } });
   assert.equal(d.backdrop.url, '/assets/department/department-hall.png');
   assert.ok(d.evidence.length > 0);

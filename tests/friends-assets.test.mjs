@@ -23,7 +23,7 @@ const CHARACTER_STRIPS = [
 const ROOM_FILES = [
   'roundtable-fullscreen.png', 'fireplace-loop.png', 'sconce-loop.png',
   'wall-panel.png', 'floor-panel.png', 'bookcase.png', 'window.png',
-  'plant.png', 'sideboard.png', 'rug.png', 'chair-front.png',
+  'plant.png', 'chair-front.png',
   'chair-left.png', 'chair-right.png',
 ];
 

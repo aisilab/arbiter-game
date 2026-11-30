@@ -126,7 +126,7 @@ test('walk sheet: the detective alone walks with it, eight frames; workers keep 
     assert.equal(ff.drawnOf(other, other.detective).walk, 8, id);
     for (const sprite of Object.values(other.sprites)) assert.equal(ff.drawnOf(other, sprite).walk, 0, `${id} ${sprite}`);
   }
-  for (const id of ['grove', 'tower', 'friends']) assert.equal(worldFor(id).figures?.walkSheet, undefined, id);
+  for (const id of ['grove', 'friends']) assert.equal(worldFor(id).figures?.walkSheet, undefined, id);
 });
 
 test('walk clock: 100 ms a frame by walking time, 1..8 then back to 1', () => {

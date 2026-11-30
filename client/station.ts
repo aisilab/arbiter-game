@@ -1,9 +1,8 @@
 import Phaser from 'phaser';
 import type { Character, LocationId } from './types';
-import { DetectiveWalk, groveWalk, walkSpec, type WalkDirection, type WalkSpec } from './detective-walk';
-import { MonkeyIdle, groveIdle, idleSpec, reskinIdle, type IdleSpec } from './monkey-idle';
-import { sliceAtlas, type Frame } from './atlas';
-import { placeholderAtlas, ATLAS_DIMS } from './placeholder-art';
+import { DetectiveWalk, groveWalk, type WalkDirection } from './detective-walk';
+import { MonkeyIdle, groveIdle, reskinIdle, type IdleSpec } from './monkey-idle';
+import { placeholderAtlas } from './placeholder-art';
 import { worldFor, type WorldPack } from './worlds';
 import { plain } from './text.ts';
 import * as factoryFigures from './factory-figures';
@@ -44,7 +43,6 @@ function artKeys(world: WorldPack): Record<ArtKind, string> {
   if (world.id === 'grove') return { cast: 'grove-cast', idle: 'monkey-idle', walk: 'detective-walk', props: 'jungle' };
   return { cast: `${world.id}-cast`, idle: `${world.id}-idle`, walk: `${world.id}-walk`, props: `${world.id}-props` };
 }
-const walkKey = (sprite: string, i: number) => `factory-${sprite}-walk-${i}`;
 const walkSheetKey = (sprite: string) => `factory-${sprite}-walk-sheet`;
 const loopKey = (sprite: string, kind: 'idle' | 'talk' | 'think', i: number) => `factory-${sprite}-${kind}-${i}`;
 const gestureKey = (sprite: string, i: number) => `factory-${sprite}-gesture-${i}`;
@@ -72,12 +70,6 @@ function overscanSpots(random: Phaser.Math.RandomDataGenerator, stepX: number, s
   return spots;
 }
 const treeSpots = [[18, 99, 98], [77, 78, 96], [149, 68, 90], [225, 55, 94], [303, 67, 98], [385, 77, 96], [465, 105, 105], [12, 185, 90], [472, 197, 94], [12, 292, 96], [473, 301, 100], [55, 362, 99], [214, 382, 95], [434, 365, 98]];
-// Bookcases line the tower walls in rows (the grove's palms grow in clumps); the front wall stays open at the start.
-const shelfSpots = [
-  ...[26, 76, 126, 176, 226, 276, 326, 376, 426, 476].map(x => [x, 84, 70]),
-  [18, 170, 70], [18, 250, 70], [462, 170, 70], [462, 250, 70],
-  ...[26, 76, 126, 376, 426, 476].map(x => [x, 376, 70]),
-];
 
 export class Station extends Phaser.Scene {
   private player!: Phaser.Physics.Arcade.Image;
@@ -116,8 +108,6 @@ export class Station extends Phaser.Scene {
   private builtKey = '';
   private created = false;
   private placeholders = new Set<string>();
-  private slices = new Map<string, Frame[]>();
-  private towerProps: Record<string, Frame> = {};
   // The source image each recoloured texture was made from; a different image means it is stale.
   private recolorSources = new Map<string, unknown>();
   // Blob URLs of the recoloured face sheets, by world and cast index; kept per world+cast and revoked when replaced.
@@ -180,7 +170,7 @@ export class Station extends Phaser.Scene {
     el.style.marginLeft = `${shift}px`;
   }
 
-  /** Canvas pixels per world unit: 1 for grove and tower, the pack's density for a factory. */
+  /** Canvas pixels per world unit: 1 for the grove, the pack's density for a factory. */
   private density(): number { return this.world.figures?.density ?? 1; }
   /** Name-tag and bubble anchor height above a stop's foot. */
   private lift(y?: number): number { return (this.world.figures?.labelLift ?? 66) * (y === undefined ? 1 : this.depth(y)); }
@@ -236,7 +226,6 @@ export class Station extends Phaser.Scene {
       }
       const sheet = art.walkSheet;
       if (sheet) this.load.image(walkSheetKey(art.detective), sheet.url);
-      else for (let i = 0; i < (art.walkFrames ?? 0); i++) this.load.image(walkKey(art.detective, i), factoryFigures.walkFrameUrl(art, i));
       this.world.floor?.props.forEach(p => this.load.image(`factory-prop-${p.id}`, factoryFigures.propUrl(art, p.id)));
       if (this.world.scenery) {
         this.load.image(`${this.world.id}-scenery`, this.world.scenery.sheet);
@@ -262,7 +251,6 @@ export class Station extends Phaser.Scene {
       if (!this.placeholders.has(keys[kind])) return;
       this.textures.remove(keys[kind]);
       this.placeholders.delete(keys[kind]);
-      this.slices.delete(keys[kind]);
     });
     artKinds.forEach(kind => this.load.image(keys[kind], this.world.art[kind]));
   }
@@ -277,7 +265,6 @@ export class Station extends Phaser.Scene {
         const image = this.textures.get(key).getSourceImage() as { width: number; height: number };
         if (image.width > 0 && image.height > 0) { this.artSources[kind] = 'file'; return; }
         this.textures.remove(key);
-        this.slices.delete(key);
       }
       if (!this.placeholders.has(key)) {
         const atlas = placeholderAtlas(kind, kind === 'cast' || kind === 'idle' ? colors : []);
@@ -350,28 +337,9 @@ export class Station extends Phaser.Scene {
     }
   }
 
-  /** Frames measured from the texture's alpha, so regenerated art needs no tuned anchors. */
-  private framesOf(kind: ArtKind, key: string): Frame[] {
-    const cached = this.slices.get(key);
-    if (cached) return cached;
-    const image = this.textures.get(key).getSourceImage() as CanvasImageSource & { width: number; height: number };
-    const canvas = document.createElement('canvas');
-    canvas.width = image.width; canvas.height = image.height;
-    const ctx = canvas.getContext('2d')!;
-    ctx.drawImage(image, 0, 0);
-    const rgba = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-    const alpha = new Uint8Array(canvas.width * canvas.height);
-    for (let i = 0; i < alpha.length; i++) alpha[i] = rgba[i * 4 + 3];
-    const [cols, rows] = ATLAS_DIMS[kind];
-    const frames = sliceAtlas(alpha, canvas.width, canvas.height, cols, rows);
-    this.slices.set(key, frames);
-    return frames;
-  }
-
   create() {
     // configure() ran while loading: restart with the latest values instead of building the old world.
     if (this.builtKey !== keyOf(this.world, this.cast)) { this.scene.restart({ world: this.world, cast: this.cast }); return; }
-    const grove = this.world.id === 'grove';
     const keys = artKeys(this.world);
     const art = this.world.figures;
     if (!art) { this.prepareArt(); this.publishFaces(keys.cast); }
@@ -383,7 +351,7 @@ export class Station extends Phaser.Scene {
       matchMedia(COMPACT_QUERY).addEventListener('change', () => this.applyLayout());
     }
     if (art) this.drawFactory();
-    else if (grove) {
+    else {
       const jungle = this.textures.get('jungle');
       if (!jungle.has('palm')) {
         jungle.add('palm', 0, 0, 0, 325, 313.5);
@@ -392,14 +360,6 @@ export class Station extends Phaser.Scene {
         jungle.add('bell', 0, 340, 325, 280, 280);
       }
       this.drawClearing();
-    } else {
-      const props = this.textures.get(keys.props);
-      this.framesOf('props', keys.props).forEach((frame, i) => {
-        const name = ['bookshelf', 'cabinet', 'board', 'bell'][i];
-        this.towerProps[name] = frame;
-        if (!props.has(name)) props.add(name, 0, frame.x, frame.y, frame.w, frame.h);
-      });
-      this.drawTower();
     }
     if (!this.textures.exists('feet')) {
       const foot = this.make.graphics({ x: 0, y: 0 });
@@ -421,15 +381,7 @@ export class Station extends Phaser.Scene {
       // Art follows the persona index: index >= 3 draws index - 3, recoloured from that character's colour to its own.
       const base = slot >= SHEET_CAST ? slot - SHEET_CAST : slot;
       const baseId = this.cast[base]?.id ?? id;
-      let spec: IdleSpec;
-      if (grove) spec = groveIdle[baseId] ?? Object.values(groveIdle)[base];
-      else {
-        const sheet = this.framesOf('idle', keys.idle);
-        const poses = sheet.slice(base * 4, base * 4 + 4);
-        // One scale for the whole sheet keeps the cast's drawn proportions: a tall hat stays taller.
-        const tallest = Math.max(...sheet.map(f => f.h));
-        spec = idleSpec(poses, keys.idle, (this.world.heights?.cast ?? 46) * Math.max(...poses.map(f => f.h)) / tallest, slot);
-      }
+      let spec: IdleSpec = groveIdle[baseId] ?? Object.values(groveIdle)[base];
       if (slot >= SHEET_CAST) {
         const key = this.recolored(keys.idle, slot);
         if (key) spec = reskinIdle(spec, key, slot);
@@ -459,8 +411,7 @@ export class Station extends Phaser.Scene {
     this.shadow = this.add.ellipse(this.player.x, this.player.y + 1, 22, 6, 0x314c34, .22);
     if (art) this.addDetective(art);
     else {
-      const walk = grove ? groveWalk : this.measuredWalk(keys.walk);
-      this.walk = new DetectiveWalk(this, this.player.x, this.player.y, walk);
+      this.walk = new DetectiveWalk(this, this.player.x, this.player.y, groveWalk);
       this.avatar = this.walk.sprite;
     }
     (['briefing', 'report'] as const).forEach(id => {
@@ -474,7 +425,7 @@ export class Station extends Phaser.Scene {
       this.labels.set(id, this.label(p.x, p.y - size - 25, p.label));
     });
     if (!art) this.prop(keys.props, 'bell', 282, 111, 39).setDepth(95);
-    if (grove && !art) this.prop(keys.props, 'basket', 244, 221, 45).setDepth(216);
+    if (!art) this.prop(keys.props, 'basket', 244, 221, 45).setDepth(216);
     this.prompt = this.label(0, 0, '', 'station-prompt');
     this.prompt.hidden = true;
     this.promptKey = '';
@@ -614,11 +565,10 @@ export class Station extends Phaser.Scene {
   private lookKey(sprite: string, look: motion.Look): { key: string; frame?: number } {
     const t = look.texture;
     if (t.kind === 'pose') return { key: figureKey(sprite, t.pose) };
-    if (t.kind === 'walk' && this.world.figures?.walkSheet && sprite === this.world.figures.detective) {
-      // A sheet that failed to load has no per-frame files behind it: show the still pose instead.
+    if (t.kind === 'walk') {
+      // Only the detective's walk sheet has walk frames. A sheet that failed to load shows the still pose instead.
       return this.textures.exists(walkSheetKey(sprite)) ? { key: walkSheetKey(sprite), frame: t.frame } : { key: figureKey(sprite, this.detectivePose) };
     }
-    if (t.kind === 'walk') return { key: walkKey(sprite, t.frame) };
     if (t.kind === 'gesture') return this.textures.exists(gestureKey(sprite, t.frame)) ? { key: gestureKey(sprite, t.frame) } : { key: figureKey(sprite, 'speaking') };
     return { key: loopKey(sprite, t.kind, t.frame) };
   }
@@ -775,15 +725,8 @@ export class Station extends Phaser.Scene {
     });
   }
 
-  private measuredWalk(key: string): WalkSpec {
-    return walkSpec(this.framesOf('walk', key), key, this.world.heights?.investigator ?? 46);
-  }
-
   private prop(key: string, name: string, x: number, y: number, size: number) {
-    const image = this.add.image(x, y, key, name);
-    const frame = this.towerProps[name];
-    if (this.world.id === 'grove' || !frame) return image.setOrigin(.5, 1).setDisplaySize(size, size);
-    return image.setOrigin(frame.anchorX / frame.w, frame.anchorY / frame.h).setDisplaySize(size * frame.w / frame.h, size);
+    return this.add.image(x, y, key, name).setOrigin(.5, 1).setDisplaySize(size, size);
   }
 
   // Ground is baked at 4x so nearest-neighbour sampling keeps edges where the live drawing put them.
@@ -824,47 +767,6 @@ export class Station extends Phaser.Scene {
     }
     this.add.image(0, 0, groundKey).setOrigin(0, 0).setDisplaySize(width, height).setDepth(0);
     treeSpots.forEach(([x, y, size]) => this.add.image(x, y, 'jungle', 'palm').setOrigin(.5, 1).setDisplaySize(size, size).setDepth(y < 100 ? 5 : y));
-  }
-
-  private drawTower() {
-    const ground = Phaser.Display.Color.HexStringToColor(this.world.palette.ground).color;
-    // Beyond the world: floor, then bookcases in rows, so the margins are never a bare band. Nothing here touches the 480x340 world.
-    const farKey = `${this.world.id}-far`;
-    const far = this.textures.exists(farKey) ? null : this.add.graphics();
-    far?.fillStyle(ground).fillRect(0, 0, 1280, 940);
-    const outer = new Phaser.Math.RandomDataGenerator(['wizard-tower-overscan-v1']);
-    for (let i = 0; i < 3000; i++) {
-      const color = outer.pick([0x655d78, 0x544d63, 0x6a6280]), x = outer.between(0, 319) * 4, y = outer.between(0, 234) * 4;
-      far?.fillStyle(color).fillRect(x, y, 4, 2);
-    }
-    if (far) { far.generateTexture(farKey, 1280, 940); far.destroy(); }
-    this.add.image(-400, -300, farKey).setOrigin(0, 0).setDepth(-10);
-    const propsKey = artKeys(this.world).props;
-    overscanSpots(outer, 50, 50, 70, 50, false).forEach(([x, y, size]) => this.prop(propsKey, 'bookshelf', x, y, size).setDepth(y));
-    const groundKey = `${this.world.id}-ground`;
-    if (!this.textures.exists(groundKey)) {
-    const g = this.add.graphics().setScale(GROUND_SCALE);
-    g.fillStyle(ground).fillRect(0, 0, width, height);
-    const random = new Phaser.Math.RandomDataGenerator(['wizard-tower-v1']);
-    for (let i = 0; i < 700; i++) {
-      const x = random.between(0, 119) * 4, y = random.between(0, 84) * 4;
-      g.fillStyle(random.pick([0x655d78, 0x544d63, 0x6a6280])).fillRect(x, y, 4, 2);
-    }
-    // The lighter flagstone hall sits where the grove path is.
-    g.fillStyle(0x474160).fillRoundedRect(42, 86, 396, 226, 48);
-    g.fillStyle(0x9a93ae).fillRect(72, 100, 336, 196).fillRect(48, 124, 384, 148).fillRect(96, 84, 288, 220);
-    g.fillStyle(0xaaa3bf).fillRect(80, 108, 320, 180).fillRect(56, 132, 368, 132).fillRect(104, 92, 272, 204);
-    for (let y = 120; y < 288; y += 24) g.fillStyle(0x8a8399, .55).fillRect(80, y, 320, 1);
-    for (let row = 0; row < 7; row++) for (let x = 80 + (row % 2) * 20; x < 400; x += 40) g.fillStyle(0x8a8399, .55).fillRect(x, 108 + row * 24, 1, 24);
-    // A round lilac rug where the grove has its blanket.
-    g.fillStyle(0x6f5a99).fillEllipse(235, 205, 86, 54);
-    g.fillStyle(0xb9a3dc).fillEllipse(235, 205, 76, 44);
-    g.lineStyle(2, 0x8d74b8).strokeEllipse(235, 205, 52, 28);
-    g.generateTexture(groundKey, width * GROUND_SCALE, height * GROUND_SCALE);
-    g.destroy();
-    }
-    this.add.image(0, 0, groundKey).setOrigin(0, 0).setDisplaySize(width, height).setDepth(0);
-    shelfSpots.forEach(([x, y, size]) => this.prop(artKeys(this.world).props, 'bookshelf', x, y, size).setDepth(y < 100 ? 5 : y));
   }
 
   private label(x: number, y: number, text: string, kind = 'station-label') {

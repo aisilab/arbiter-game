@@ -89,17 +89,3 @@ export function routeOf(path, structure = {}) {
   return { key: 'other', title: 'Other' };
 }
 
-export const sectionOf = (path, structure) => routeOf(path, structure).title;
-
-/** Section keys in display order for a document's structure. Keys with no fields are the caller's to skip. */
-export function sectionKeys(structure = {}) {
-  return [
-    'story', 'prompt', 'roles',
-    ...(structure.characters ?? []).map(c => `character:${idOf(c)}`),
-    ...(structure.parts ?? []).map(p => `part:${idOf(p)}`),
-    'evidence', 'topics', 'debrief',
-    ...(structure.areas ?? []).map(x => `ui:${x}`),
-    'prompt-rules',
-    ...(structure.worlds ?? []).map(w => `world:${idOf(w)}`),
-  ];
-}

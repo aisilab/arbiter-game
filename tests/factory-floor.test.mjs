@@ -29,7 +29,7 @@ test('factory_floor_png: opaque 1536 x 1024 PNG', () => {
 });
 
 test('floor_art_factory_only', () => {
-  for (const id of ['grove', 'tower', 'friends', 'department', 'renaissance']) assert.equal(worldFor(id).floorArt, undefined, id);
+  for (const id of ['grove', 'friends', 'department', 'renaissance']) assert.equal(worldFor(id).floorArt, undefined, id);
 });
 
 test('factory_cast_alive_and_detective_sized', () => {

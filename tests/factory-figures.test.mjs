@@ -82,7 +82,7 @@ test('stops_clear', () => {
       assert.ok(d >= 36, `${name} label within ${d.toFixed(1)} of worker ${i} label`);
     });
   }
-  for (const id of ['grove', 'tower']) assert.equal(worldFor(id).stops, undefined);
+  assert.equal(worldFor('grove').stops, undefined);
 });
 
 test('exit_on_floor', () => {
@@ -92,7 +92,7 @@ test('exit_on_floor', () => {
 });
 
 test('other_worlds_untouched', () => {
-  for (const id of ['grove', 'tower', 'friends']) assert.equal(worldFor(id).figures, undefined);
+  for (const id of ['grove', 'friends']) assert.equal(worldFor(id).figures, undefined);
 });
 
 test('every_shipped_prop_placed_once_clear_of_workers_and_stops', () => {

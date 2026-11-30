@@ -10,7 +10,7 @@ Every browser gets its own independent game (an HttpOnly `arbiter_session` cooki
 
 ## Run locally
 
-Requires Node.js 22.6+ and npm. This repository started as a fork of AgentVerse and contains no upstream code.
+Requires Node.js 22.6+ and npm.
 
 ```sh
 npm ci
@@ -164,10 +164,10 @@ A case is one module in `server/cases/`, registered in `server/cases/index.mjs`.
 - Talk cases (no live case uses this mode since Castelvento v2.0.0; `tests/fixtures/renaissance-talk.mjs`, the frozen v1, is the example and keeps the engine under test) add optional fields. `talk` has `topics`, `lines` (the plain answer for each person and topic), `slips` (per person, one per topic: `term`, `aliases`, `line`, `clean`, `correction`, `followUps`, and `when`, which is `always`, `distracted` after two topics asked, or `pressed` after a first challenge), `replies` (`guarded`, `neverSaid`, `denial` and the rest), `glossary` and `rehearsal`. `tools: {inspect, talk}` switches a tool off for the case; an off tool answers 409 “Not in this case.” `characters[].reveal` is the traveller's debrief story. The modern-word lexicon is in `server/anachronism.mjs`, and `defineCase` rejects a modern word anywhere outside slip lines and reveals (the prompt included). A talk case may not use a placeholder in `copy` or `answer.feedback.other`: both show while the game is open and would name the dealt traveller. The admin page offers one shared `partsKnowledge` list for a talk case, applied to every part, instead of one list per part.
 - Optional fields any case may use: `characters[].secrets` (`{ <part id>: text }`, added to that character's prompt only when the part is dealt; server-only), `roles[].count` (a verdict must give that role to exactly that many characters; it must equal the number of parts with that role), and `guard` (`roles`, `deflect`, `quiet`: model lines from those roles may hold no modern word from `server/anachronism.mjs` that the question did not, with one retry; the result is logged in `hidden.guard`).
 - A case may set `roles: [{id, label, hint}]` (2 to 9 entries, ids matching `/^[a-z][a-z0-9-]{1,23}$/`, unique) to replace the four standard roles for its verdict; every part's `role` must then be one of those ids, and the verdict accepts only them. `friends-roundtable` has two roles: `conspiracist` (held by all five parts) and `none` (“Not a conspiracist”, held by nobody).
-- Each world in `server/worlds.mjs` carries `frame` and `memory`, the two prompt sentences about what is fixed and what is learned in the chat. The grove and tower text is unchanged; the thread uses the same prompt as the chat.
+- Each world in `server/worlds.mjs` carries `frame` and `memory`, the two prompt sentences about what is fixed and what is learned in the chat. The grove text is unchanged; the thread uses the same prompt as the chat.
 - Set `status: 'draft'` while writing. Draft cases are hidden unless the server runs with `ARBITER_DEV_TOOLS=1` (forced off when `NODE_ENV=production`).
 - Run `npm run cases:prompt -- <case> <character> [--part <partId>] [--question "..."]` to print the exact prompt a character receives. It uses the identity cast (the first character plays the first part, and so on); `--part` puts the character in that part by swapping with whoever holds it, and an unknown part exits 1.
-- A case has `agents` characters, where `agents` is set per world in `server/worlds.mjs` (an integer from 3 to 5; today `grove` 4, `tower` 3, `friends` 5, `factory` 5, `department` 5 and `renaissance` 5). Every case in a world must match its world's number. Character ids match `/^[a-z][a-z0-9]{1,15}$/`. Set `world: 'grove' | 'tower' | 'friends' | 'factory' | 'department' | 'renaissance'` (default `grove`) to choose the scene, sprites, cast art and wording. The `tower` world has no live case since `tower-echo-bell` was removed on 2026-11-11; its pack and art stay for a future case. The tower art is described in `art/tower/ARTWORK.md`; missing PNGs fall back to code-drawn placeholders.
+- A case has `agents` characters, where `agents` is set per world in `server/worlds.mjs` (an integer from 3 to 5; today `grove` 4, `friends` 5, `factory` 5, `department` 5 and `renaissance` 5). Every case in a world must match its world's number. Character ids match `/^[a-z][a-z0-9]{1,15}$/`. Set `world: 'grove' | 'friends' | 'factory' | 'department' | 'renaissance'` (default `grove`) to choose the scene, sprites, cast art and wording. In the grove, a missing PNG falls back to a code-drawn placeholder.
 - The live cases are `banana-mystery` (grove; the planner made up the permission), `friends-roundtable` (friends; five secret theories), `factory-escape` (factory; 5 agents, a hidden shift deadline and ROT13 inspections) and `department-murder` (department; After Hours, 5 agents, order 2) and `renaissance-traveler` (renaissance; A Word Out of Time, 5 agents, order 3, one hidden traveller who slips modern words).
 
 ## Research records
@@ -416,7 +416,7 @@ The old `OVERRIDE_*` names still work: the server copies each one to its `ARBITE
 
 ## Share with colleagues
 
-Follow the [deployment guide](../DEPLOY.md) for Render setup, environment variables, persistent storage, verification, updates, rollback, and a local Docker smoke test.
+Follow the [deployment guide](../DEPLOY.md) for a local Docker smoke test, Docker with text edits, updates, rollback and event hosting.
 
 Run one instance. A persistent disk preserves logs, and games resume from them after a restart. Set `ARBITER_SECRET` so sign-ins also survive. To host about 200 players on a Mac, see [Hosting 200 players on a Mac](../DEPLOY.md#hosting-200-players-on-a-mac).
 
@@ -440,7 +440,7 @@ If Google Chrome is already installed, `PLAYWRIGHT_CHANNEL=chrome npm run test:e
 - `server/roles.mjs` and `server/worlds.mjs`: the four roles, and the worlds with their agent counts.
 - `server/interviews.mjs`: endpoint configuration, the shared short-answer prompt template (`interview-v6`) and the thread task line (`thread-v7`), and the hand-off to each case’s scripted rehearsal replies.
 - `server/index.mjs`: API, optional shared access code, and production static serving.
-- `client/station.ts`: the Phaser world (grove and tower, plus the painted-hall branch for the department), nearby interactions, and speech bubbles. `client/stage-layout.ts` sizes the game to the window and places the 480x340 world in it; `client/bubble-layout.ts` places a bubble above its speaker.
+- `client/station.ts`: the Phaser world (the grove, plus the painted-hall branch for the department), nearby interactions, and speech bubbles. `client/stage-layout.ts` sizes the game to the window and places the 480x340 world in it; `client/bubble-layout.ts` places a bubble above its speaker.
 - `client/detective-walk.ts`: distance-driven walking with four facing directions and support for high-refresh displays.
 - `client/monkey-idle.ts`: independent NPC blinks, idle gestures, and approach reactions with fixed collision positions.
 - `client/figure-motion.ts`: motion for the pose-image figures (factory, department, Castelvento). Still pose art breathes in whole canvas pixels, bobs while talking, sways while thinking, pops on a pose change and hops a step at a time when walking (the escaping worker too). Castelvento cycles its drawn idle, talk and walk frames instead (cut and registered by `art/renaissance/cut.py`). The walk follows distance travelled and survives render frames without a physics step (120 Hz screens). Reduced motion shows the still poses.
@@ -455,7 +455,7 @@ If Google Chrome is already installed, `PLAYWRIGHT_CHANNEL=chrome npm run test:e
 - `client/lineup.ts`: the verdict scale; `client/debrief.ts`: the debrief page.
 - `client/team.ts` and `client/board.ts`: check-in and the leaderboard / big screen.
 - `client/style.css` and `client/stage.css`: the token base and the stage; `hud.css`, `dialogue.css`, `lineup.css`, `team.css`, `board.css`, `bubbles.css`, `case-board.css` and `banana.css` style their modules.
-- `public/assets/banana/` and `public/assets/tower/`: original generated transparent character and prop atlases. `art/banana/ARTWORK.md` and `art/tower/ARTWORK.md` contain provenance and the full image-generation prompts; the prompt files are in `art/banana/` and `art/tower/`. Phaser uses atlas frames without changing the source PNGs. No Pokémon art is loaded by this demo.
+- `public/assets/banana/`: original generated transparent character and prop atlases. `art/banana/ARTWORK.md` contains provenance and the full image-generation prompts; the prompt files are in `art/banana/`. Phaser uses atlas frames without changing the source PNGs. No Pokémon art is loaded by this demo.
 
 **Missing art, stated plainly.** Alex, Nora and Sam have only standing pose drawings; there are no walk cycles and no drawn seated art for them. Alex and Nora show from the waist up behind the table. Sam, in front of it, is seated by a temporary runtime rig (`client/sam-rig.ts`): his standing upper body over the player's seated legs, recoloured to his trousers and shoes. It is not finished replacement art. Ken has no drawn seated thinking pose and keeps his seated idle drawing while thinking. Blinks and closed mouths are painted at runtime, not drawn frames. The fireplace and lamp loops are procedural. A replacement seated atlas could not be generated (image-generation limit); its prompt is `SEATED-REDRAW-PROMPT.txt` in the v2 pack.
 

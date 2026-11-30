@@ -3,7 +3,7 @@
 There are three ways to deploy Arbiter. They need nothing besides Node.js or Docker.
 
 - **[One Mac for a 200-player event](#hosting-200-players-on-a-mac).** The game server, admin page and metrics run on one Mac, reached over a Cloudflare Tunnel or a closed LAN. Use this for a study.
-- **One Docker web service for a small colleague demo.** The [Dockerfile](Dockerfile) builds the browser game and serves it with the Node.js interview API from the same origin. Sections 1–5 use Render; a [local Docker smoke test](#local-docker-smoke-test) checks the container before deployment or on another Docker host.
+- **One Docker web service for a small colleague demo.** The [Dockerfile](Dockerfile) builds the browser game and serves it with the Node.js interview API from the same origin. The [local Docker smoke test](#local-docker-smoke-test) builds and runs the container on any Docker host.
 - **[Docker on your own machine, with text edits saved to the checkout](#docker-with-text-edits-saved-to-the-checkout).** `docker compose` runs the game and the admin page from a git clone. Use this when other people edit prompts and text on the admin page and you commit their edits.
 
 ## Current deployment limits
@@ -12,110 +12,6 @@ There are three ways to deploy Arbiter. They need nothing besides Node.js or Doc
 - **Run one instance.** Games live in process memory and are replayed from the logs; multiple replicas would not share them.
 - **Restarts resume games from the logs on the persistent disk.** Sign-ins also survive when `ARBITER_SECRET` is set; without it they reset.
 - **The access code is shared.** It protects the API and session exports; static game assets remain publicly accessible. It does not provide separate participant accounts or an administrator-only export role.
-
-
-## 1. Prepare the repository
-
-Commit and push the whole repository to the branch you intend to deploy. Include `package-lock.json`, the server and client sources, and all PNG assets under `public/assets/` (one folder for each world: `banana`, `department`, `factory`, `friends`, `renaissance`, `tabletop` and `tower`).
-
-Keep `.env`, `node_modules/`, `dist/`, `data/`, and test outputs out of the commit. The demo's [.gitignore](.gitignore) and [.dockerignore](.dockerignore) cover these generated files and the local environment file.
-
-Optional local validation, from the repository root, with a current Node.js 22 installation or newer:
-
-```sh
-npm ci
-npm test
-npm run build
-```
-
-For browser verification, use the commands in [docs/reference.md](docs/reference.md#validate). These checks use a separate rehearsal server and do not require the live model key.
-
-## 2. Create the Render web service
-
-In Render, create a **Web Service**, connect the Arbiter repository, and select the branch containing the committed demo. Configure:
-
-| Setting | Value |
-| --- | --- |
-| Branch | `main`, or the branch you pushed |
-| Root Directory | Leave empty (the repository root) |
-| Language / Runtime | Docker |
-| Dockerfile Path | `./Dockerfile` |
-| Docker Build Context | `.` |
-| Docker Command | Leave unset; use the Dockerfile's `CMD` |
-| Health Check Path | `/api/access` |
-| Instances | 1 |
-
-Docker paths are relative to the selected root directory. Render builds the image using the Dockerfile, so a separate dashboard build command is unnecessary. See [Render's Docker guide](https://render.com/docs/docker) and [root-directory settings](https://render.com/docs/monorepo-support#root-relative-settings).
-
-Choose a paid web service if you need persistent investigation logs: Render's persistent disks require a paid service. See [persistent disk setup](https://render.com/docs/disks).
-
-The Docker image does not carry the whole 200-player backend yet:
-
-- `ops/` is not copied into the image. For [several endpoints with failover](docs/reference.md#llm-fallback), mount your endpoints file into the container and point `ARBITER_ENDPOINTS` at it. Single-endpoint mode works as is.
-- `scripts/` is not copied into the image. Run the preflight check from a checkout.
-- The admin listener binds 127.0.0.1 inside the container, so it cannot be reached from outside. `GET /api/health` returns `{"ok":true}` and also works as the health check path.
-
-## 3. Configure environment variables
-
-Set these in the service's environment settings. Replace the angle-bracket placeholders with actual values; keep credentials in the hosting platform rather than committing them to Git.
-
-```dotenv
-HOST=0.0.0.0
-PORT=3001
-ARBITER_DATA_DIR=/app/data
-ARBITER_ACCESS_CODE=<strong shared demo password>
-
-ARBITER_LLM_BASE_URL=https://ai.cloud.sdu.dk/v1
-ARBITER_LLM_MODEL=zai-org/GLM-5.3-Flash
-ARBITER_LLM_REASONING_EFFORT=low
-ARBITER_LLM_API_KEY=<your model API key>
-
-ARBITER_LLM_MAX_COMPLETION_TOKENS=2048
-ARBITER_LLM_TIMEOUT_MS=60000
-```
-
-The SDU endpoint and model above match the demo's existing configuration. The deployed server must have network access to that endpoint, and its API key must have permission to use the model. Another HTTPS endpoint can be used if it implements OpenAI-compatible `POST /chat/completions`. The base URL includes `/v1`, but not `/chat/completions`.
-
-For **scripted rehearsal**, leave both `ARBITER_LLM_API_KEY` and `ARBITER_LLM_MODEL` empty or unset. Setting only one prevents startup. Keep the access code configured if the shared case and exports should require a password. An empty access code leaves the API open.
-
-The token budget includes model reasoning tokens. A truncated answer is retried once at up to twice the initial budget, capped at 8,192 tokens; both attempts share the configured timeout. Live errors are shown to the player rather than replaced with scripted answers.
-
-The production image receives settings through environment variables. It does not contain the local `.env` file or load one at startup. Redeploy or restart after changing settings.
-
-## 4. Attach persistent storage
-
-Add a persistent disk with mount path **`/app/data`**, matching `ARBITER_DATA_DIR`. Choose a size suitable for the expected number of text logs.
-
-Only files under that mount path persist across deploys and restarts. Without a disk, logs written to the container filesystem are temporary. A Render disk is attached to one instance and prevents zero-downtime deployments, so deploy between investigators. See [disk limitations](https://render.com/docs/disks#disk-limitations-and-considerations).
-
-The container runs as the `node` user. The mounted directory must be writable by that user. If the first case fails with a storage-permission error, check mount ownership and permissions instead of making the directory world-writable.
-
-## 5. Deploy and verify
-
-Deploy the service and open its HTTPS URL. Render's [web-service guide](https://render.com/docs/web-services) explains service creation and port binding.
-
-Check the unauthenticated health endpoint, replacing the hostname:
-
-```sh
-curl --fail --silent --show-error https://YOUR-SERVICE.onrender.com/api/access
-```
-
-With an access code configured and no login cookie, the expected response is:
-
-```json
-{"authorized":false,"protected":true}
-```
-
-This endpoint checks that the API responds. It does not test model credentials or the ability to write a session log. Complete one smoke-test investigation before sharing the URL:
-
-1. Sign in with the shared access code and start a case.
-2. Confirm the grove, detective walk cycle, and monkey idle animations load.
-3. Ask each monkey a question.
-4. Confirm the interview badge matches the intended mode: live or scripted rehearsal.
-5. Submit a guess, read the debrief, and export the session's JSONL file.
-6. Start a new case for the next investigator. Confirm the earlier JSONL file remains in `/app/data`.
-
-Share the HTTPS URL and access code with colleagues. Keep the model API key in the service configuration.
 
 ## Updates, logs, and rollback
 
@@ -292,7 +188,7 @@ docker compose down                        # stop; the logs in the arbiter-data 
 
 | Symptom | Check |
 | --- | --- |
-| Docker build cannot find `package.json`, `client`, or `public` | Leave the root directory empty, set the Dockerfile path to `./Dockerfile`, and build context to `.`. Include all demo sources and assets in the pushed commit. |
+| Docker build cannot find `package.json`, `client`, or `public` | Build from the repository root, with `./Dockerfile` and the build context `.`. Include all sources and assets in the pushed commit. |
 | Service starts but the URL is unavailable | Bind to `HOST=0.0.0.0` inside the container and use the configured `PORT`. Check the deployment logs and `/api/access`. |
 | First case fails to save, or logs disappear after deployment | Match the disk mount and `ARBITER_DATA_DIR` to `/app/data`; verify that the `node` user can write there. |
 | Startup reports missing model configuration | Set both the model and API key for live mode, or leave both empty for rehearsal. |
@@ -369,7 +265,7 @@ ARBITER_TRUST_PROXY=1
 
 For the model, choose one:
 
-- **One endpoint:** set `ARBITER_LLM_BASE_URL`, `ARBITER_LLM_API_KEY` and `ARBITER_LLM_MODEL`, as in [section 3](#3-configure-environment-variables).
+- **One endpoint:** set `ARBITER_LLM_BASE_URL`, `ARBITER_LLM_API_KEY` and `ARBITER_LLM_MODEL`, as in [Live interviews](docs/reference.md#live-interviews).
 - **Failover across several endpoints:** copy `ops/endpoints.example.json` to `ops/endpoints.json` and replace the example URLs and models. Then set `ARBITER_ENDPOINTS=ops/endpoints.json` and one `ARBITER_ENDPOINT_<X>_KEY` for each `keyEnv` in the file. The file holds no keys. When `ARBITER_ENDPOINTS` is set, the single-endpoint variables are ignored. See [LLM fallback](docs/reference.md#llm-fallback).
 
 ### 3. Prepare the machine

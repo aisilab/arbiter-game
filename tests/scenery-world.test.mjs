@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { worldFor } from '../client/worlds.ts';
 import { spriteScale } from '../client/factory-figures.ts';
 
-const ids = ['grove', 'tower', 'friends', 'factory', 'department', 'renaissance'];
+const ids = ['grove', 'friends', 'factory', 'department', 'renaissance'];
 
 test('renaissance_has_scenery_and_perspective', () => {
   const w = worldFor('renaissance');

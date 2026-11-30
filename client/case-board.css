@@ -52,7 +52,3 @@
 }
 @media (prefers-reduced-motion: reduce) { .case-option { transition: none; } .case-option:hover { transform: none; } }
 
-/* The preview line shows the selected case's world, whatever world the page is in. */
-.monkey-line[data-world="tower"] .monkey-face { background: url('/assets/tower/apprentices.png') 0 0 / 256px 256px no-repeat; }
-.monkey-line[data-world="tower"] .monkey-face.slot-1 { background-position-x: -64px; }
-.monkey-line[data-world="tower"] .monkey-face.slot-2 { background-position-x: -128px; }

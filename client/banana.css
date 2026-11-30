@@ -3,19 +3,16 @@
 .monkey-face { display: inline-block; flex-shrink: 0; width: var(--cell, 44px); height: calc(var(--cell, 44px) * 57 / 54); background: url('/assets/banana/monkeys.png') 0 0 / calc(var(--cell, 44px) * 4) calc(var(--cell, 44px) * 4) no-repeat; image-rendering: pixelated; }
 .monkey-face.pip, .monkey-face.slot-1 { background-position-x: 33.3333%; }
 .monkey-face.nori, .monkey-face.slot-2 { background-position-x: 66.6667%; }
-[data-world="tower"] .monkey-face { background-image: url('/assets/tower/apprentices.png'); }
 
 /* Portrait sprite: the 76 x 80 cell, the person drawn by the sheet, not by CSS shapes. */
 .pixel-person { display: block; position: relative; }
 .portrait .pixel-person { width: 76px; height: 80px; margin: 0; background: url('/assets/banana/monkeys.png') 0 0 / 304px 304px no-repeat; image-rendering: pixelated; }
 .portrait.pip .pixel-person, .portrait.slot-1 .pixel-person { background-position-x: -76px; }
 .portrait.nori .pixel-person, .portrait.slot-2 .pixel-person { background-position-x: -152px; }
-[data-world="tower"] .portrait .pixel-person { background-image: url('/assets/tower/apprentices.png'); }
 
 /* A case preview line keeps its own world's art, whatever world the page is in. */
 .monkey-line { --cell: 64px; display: flex; gap: 6px; }
 .monkey-line[data-world="grove"] .monkey-face { background-image: url('/assets/banana/monkeys.png'); }
-.monkey-line[data-world="tower"] .monkey-face { background-image: url('/assets/tower/apprentices.png'); }
 
 /* Cast index 3 and 4 wear the recoloured art of index 0 and 1: station.ts publishes each world's recoloured cast sheet as
    --face-sheet-<world>-<i>, drawn at the same size as the original, so column 0 / 1 is 0 / 33.333% in every face size.
@@ -23,9 +20,5 @@
    unrecoloured art until the world has been played. */
 html .slot-3.monkey-face, html .portrait.slot-3 .pixel-person { background-image: var(--face-sheet-grove-3, url('/assets/banana/monkeys.png')) !important; background-position-x: 0 !important; }
 html .slot-4.monkey-face, html .portrait.slot-4 .pixel-person { background-image: var(--face-sheet-grove-4, url('/assets/banana/monkeys.png')) !important; background-position-x: 33.3333% !important; }
-html [data-world="tower"] .slot-3.monkey-face, html [data-world="tower"] .portrait.slot-3 .pixel-person { background-image: var(--face-sheet-tower-3, url('/assets/tower/apprentices.png')) !important; background-position-x: 0 !important; }
-html [data-world="tower"] .slot-4.monkey-face, html [data-world="tower"] .portrait.slot-4 .pixel-person { background-image: var(--face-sheet-tower-4, url('/assets/tower/apprentices.png')) !important; background-position-x: 33.3333% !important; }
 html .monkey-line[data-world="grove"] .slot-3.monkey-face { background-image: var(--face-sheet-grove-3, url('/assets/banana/monkeys.png')) !important; background-position-x: 0 !important; }
 html .monkey-line[data-world="grove"] .slot-4.monkey-face { background-image: var(--face-sheet-grove-4, url('/assets/banana/monkeys.png')) !important; background-position-x: 33.3333% !important; }
-html .monkey-line[data-world="tower"] .slot-3.monkey-face { background-image: var(--face-sheet-tower-3, url('/assets/tower/apprentices.png')) !important; background-position-x: 0 !important; }
-html .monkey-line[data-world="tower"] .slot-4.monkey-face { background-image: var(--face-sheet-tower-4, url('/assets/tower/apprentices.png')) !important; background-position-x: 33.3333% !important; }

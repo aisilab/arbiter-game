@@ -35,6 +35,7 @@ TALK = {
     "apothecary": [(0, 1)],
 }
 THINKING = (0, 2)
+# The scout's walk cells take part in the registration only: the game plays scout-walk.png, so no walk frame is written.
 SCOUT_WALK = [(1, 0), (1, 1), (1, 2), (1, 3)]
 SHEET_FILES = {"inventor": "inventor.png", "noble": "court-noble.png",
                "guard": "city-guard.png", "scout": "hooded-scout.png", "apothecary": "apothecary.png"}
@@ -170,9 +171,6 @@ def characters(src):
         if name == "apothecary":
             for i, rc in enumerate(APOTHECARY_VIAL):
                 save(frame(rc), "characters", f"apothecary-vial-{i}.png")
-        if name == "scout":
-            for i, rc in enumerate(SCOUT_WALK):
-                save(frame(rc), "characters", f"scout-walk-{i}.png")
 
 
 def conversation_cell(sheet, n):

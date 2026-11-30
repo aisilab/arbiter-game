@@ -10,7 +10,6 @@
   font-family: var(--font); font-synthesis: none; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--cream); background: var(--ink);
 }
 html[data-theme="grove"] { --accent: #8CC56A; --sky: #BFE0EE; --ground: #A7CF7E; }
-html[data-theme="tower"] { --accent: #B9A2EE; --sky: #DCD3F2; --ground: #A99BD0; }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { background: var(--ink); color: var(--cream); }
 body { margin: 0; font-family: var(--font); }

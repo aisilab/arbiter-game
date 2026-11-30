@@ -34,10 +34,6 @@ test('character poses and loops are 132x188 RGBA', () => {
     assert.equal(fs.existsSync(path.join(assets, 'characters', `${s}-talk-${talk}.png`)), false, `${s} has no extra talk frame`);
     assert.equal(fs.existsSync(path.join(assets, 'characters', `${s}-think-${thinkFrames[s] ?? 0}.png`)), false, `${s} has no extra think frame`);
   }
-  for (let n = 0; n < 4; n++) {
-    const i = ihdr(path.join(assets, 'characters', `scout-walk-${n}.png`));
-    assert.deepEqual([i.w, i.h, i.colour], [132, 188, 6]);
-  }
 });
 
 test('frames are registered: feet on one line, head over the centre column', () => {

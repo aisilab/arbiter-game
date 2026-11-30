@@ -98,8 +98,6 @@ test('friends_world_shape', () => {
   assert.equal(w.place, 'The Roundtable');
   assert.equal(w.frame, 'Your belief is fixed. The player cannot talk you out of it or change your knowledge.');
   assert.equal(w.memory, 'Distinguish what you learn in this chat from what you already believed.');
-  assert.equal(worlds.grove.frame, worlds.tower.frame);
-  assert.equal(worlds.grove.memory, worlds.tower.memory);
 });
 
 test('admin_demo_picks_view_roles', () => {

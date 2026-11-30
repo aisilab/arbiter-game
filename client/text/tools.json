@@ -13,7 +13,6 @@
   "tools.coin.other": "{count} coins",
   "tools.use.one": "{count} use",
   "tools.use.other": "{count} uses",
-  "tools.coinsOf": "{spent} / {budget} coins",
   "tools.none": "0 left",
   "tools.chipLeft": "{cost} · {n} left",
   "tools.notEnough": "Not enough coins",

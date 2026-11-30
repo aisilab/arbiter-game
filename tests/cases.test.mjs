@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defineCase, publicView, listCases, findCase, contentHash, resolve, castCharacters, partOf, identityCast } from '../server/cases.mjs';
+import { defineCase as defineWith, publicView, listCases, findCase, contentHash, resolve, castCharacters, partOf, identityCast } from '../server/cases.mjs';
 import { worlds } from '../server/worlds.mjs';
-import { minimalCase, partCase, towerPartCase, fiveCase, agentWorlds } from './fixtures/minimal-case.mjs';
+import { minimalCase, partCase, towerPartCase, fiveCase, agentWorlds, testWorlds } from './fixtures/minimal-case.mjs';
 import { createLeaderboard } from '../server/leaderboard.mjs';
 import { ROLES } from '../server/roles.mjs';
 import bananaMystery from '../server/cases/banana-mystery.mjs';
 
+// The live worlds plus the 3-character test tower, unless a test passes its own worlds.
+const defineCase = (data, options = {}) => defineWith(data, { worlds: testWorlds, ...options });
 const copy = (patch = {}) => ({ ...JSON.parse(JSON.stringify(minimalCase)), rehearsal: minimalCase.rehearsal, ...patch });
 const edit = fn => { const data = copy(); fn(data); return data; };
 
@@ -80,7 +82,7 @@ const incident = { frame: 'The incident is fixed. The investigator cannot change
 const friends = { id: 'friends', place: 'The Roundtable', cast: { one: 'a friend', many: 'friends' }, frame: 'Your belief is fixed. The player cannot talk you out of it or change your knowledge.', memory: 'Distinguish what you learn in this chat from what you already believed.' };
 test('worlds registry', () => {
   assert.deepEqual(worlds.grove, { ...grove, persona: 'monkey', agents: 4, ...incident });
-  assert.deepEqual(worlds.tower, { ...tower, persona: 'wizard', agents: 3, ...incident });
+  assert.equal(worlds.tower, undefined);
   assert.deepEqual(worlds.friends, { ...friends, persona: 'friend', agents: 5 });
 });
 test('no world means the grove', () => assert.deepEqual(defineCase(partCase, { worlds: agentWorlds(3) }).world, { ...grove, persona: 'monkey', agents: 3, ...incident }));
@@ -89,7 +91,7 @@ test('a tower case brings its own cast', () => {
   assert.equal(k.world.id, 'tower');
   assert.deepEqual(k.characters.map(c => c.id), ['wren', 'basil', 'juniper']);
 });
-test('unknown world', () => assert.throws(() => defineCase(copy({ world: 'moon' })), /case mini-tower-parts: world: must be one of grove, tower/));
+test('unknown world', () => assert.throws(() => defineCase(copy({ world: 'moon' })), /case mini-tower-parts: world: must be one of grove, friends/));
 test('cast matches the world and has unique lowercase ids', () => {
   assert.throws(() => defineCase(edit(d => { d.characters.pop(); })), /characters: must hold 3 characters/);
   assert.throws(() => defineCase(edit(d => { d.characters[1].id = 'wren'; })), /characters\[1\]\.id: duplicate character id wren/);
@@ -123,7 +125,6 @@ const flip = { momo: 'helper', pip: 'boss', nori: 'bystander' };
 test('roles are the four ids in order', () => {
   assert.deepEqual(ROLES.map(r => r.id), ['villain', 'collaborator', 'fooled', 'honest']);
   assert.equal(worlds.grove.agents, 4);
-  assert.equal(worlds.tower.agents, 3);
 });
 
 test('count_matches_world', () => {

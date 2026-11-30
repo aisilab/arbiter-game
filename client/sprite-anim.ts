@@ -12,13 +12,6 @@ const STANDING_FALLBACK = 'standing drawing shown from the waist up behind the t
 const SAM_FALLBACK = 'temporary seated rig: his standing drawing over the player’s recoloured seated legs, no seated art yet';
 const KEN_THINK_FALLBACK = 'holds his seated idle drawing (the upper-body thinking substitute has another head scale)';
 
-export const MISSING_ART: string[] = [
-  'Alex, Nora and Sam have only standing pose drawings: there is no walk art and no seated art for them yet.',
-  'Sam is seated by a temporary runtime rig (his standing upper body over the player’s recoloured seated legs), not drawn seated art.',
-  "Ken has no drawn seated thinking pose: he keeps his seated idle drawing while thinking.",
-  'Blinks and closed mouths are painted at runtime from each drawing’s own pixels, not drawn frames.',
-];
-
 export function frameAt(frames: AnimFrame[], elapsedMs: number): number {
   if (!frames.length) return 0;
   if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return 0;

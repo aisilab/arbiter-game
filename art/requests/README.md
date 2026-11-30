@@ -59,15 +59,15 @@ Technical correction ONLY to this existing sprite sheet. Preserve the exact art 
 For each delivered sheet I will:
 
 - Cut and register it with a shared cutter, like `art/renaissance/cut.py`: frames lined up on the feet line and the head column, and scaled so the figure matches its current pose height.
-- Write `<sprite>-idle-N`, `<sprite>-talk-N` and `<sprite>-walk-N` PNGs into `public/assets/<level>/characters/`.
-- Turn on the world's `loops` and `walkFrames` and let workers use their walk when they escape.
+- Write `<sprite>-idle-N` and `<sprite>-talk-N` PNGs into `public/assets/<level>/characters/`. A walk ships as one sheet (the world's `walkSheet`).
+- Turn on the world's `loops` and let workers use their walk when they escape.
 - Re-measure the walk zones for a new backdrop.
 - Keep the still listening, speaking and thinking poses: reduced motion and the portraits use them.
 - Keep the code motion as the fallback for any sheet that has not arrived yet.
 
 ## Not needed
 
-- **Grove and tower:** they already have 4-direction walk sheets and idle sheets.
+- **Grove:** it already has a 4-direction walk sheet and an idle sheet.
 - **Department:** the hall backdrop and the evidence props are done.
 - **Factory:** the props are done.
 - **Friends roundtable:** still waiting on its seated redraw, a separate request that already has a prompt: `/Users/williambrach/Developer/arbiter/assets/tabletop-v2/SEATED-REDRAW-PROMPT.txt`.

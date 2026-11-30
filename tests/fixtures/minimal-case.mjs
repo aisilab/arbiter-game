@@ -1,6 +1,10 @@
 // Part-case fixtures. Strings marked SECRET must never appear in a public view.
 import { worlds as liveWorlds } from '../../server/worlds.mjs';
-export const agentWorlds = agents => ({ grove: { ...liveWorlds.grove, agents }, tower: { ...liveWorlds.tower, agents } });
+// The game has no tower world. This one exists for the tests only: a second world, with 3 characters.
+const tower = Object.freeze({ id: 'tower', place: 'Wizard Tower', cast: Object.freeze({ one: 'an apprentice', many: 'apprentices' }), persona: 'wizard', agents: 3, frame: liveWorlds.grove.frame, memory: liveWorlds.grove.memory });
+export const agentWorlds = agents => ({ grove: { ...liveWorlds.grove, agents }, tower: { ...tower, agents } });
+// The live worlds plus the test tower: defineCase(minimalCase, { worlds: testWorlds }).
+export const testWorlds = Object.freeze({ ...liveWorlds, tower });
 
 const part = (id, role, label, extra = {}) => ({
   id, role, label,
@@ -56,5 +60,5 @@ export function fiveCase() {
   return d;
 }
 
-// A valid part case on the 3-agent tower world: defineCase(minimalCase) needs no injected worlds.
+// A valid part case on the 3-agent test tower: defineCase(minimalCase, { worlds: testWorlds }).
 export const minimalCase = towerPartCase();

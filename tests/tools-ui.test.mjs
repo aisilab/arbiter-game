@@ -1,16 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { coinLabel, toolChip, toolBlock, toolCard, toolGuide, reasoningBlock, liveReasoningBlock, noThoughtBlock, threadPanel, pluralise, HINTS } from '../client/tools.ts';
+import { toolChip, toolBlock, toolCard, toolGuide, reasoningBlock, liveReasoningBlock, noThoughtBlock, threadPanel, HINTS } from '../client/tools.ts';
 
 const eco = (budget, spent, used = {}) => ({
   budget, spent, costs: { ask: 2, inspect: 5, continue: 1 },
   charges: { inspect: { max: 1, used: used.inspect ?? 0 }, continue: { max: 3, used: used.continue ?? 0 } },
-});
-
-test('coin_label', () => {
-  assert.equal(coinLabel(eco(15, 6)), '6 / 15 coins');
-  assert.equal(coinLabel(eco(null, 1)), '1 coin');
-  assert.equal(coinLabel(eco(null, 4)), '4 coins');
 });
 
 test('tool_chip', () => {
@@ -127,14 +121,6 @@ test('tools_block_combined', async () => {
   assert.deepEqual(toolsBlock(eco(15, 12), ['ask', 'continue'], 1), { enabled: false, reason: 'Save coins to ask everyone' });
   assert.deepEqual(toolsBlock(eco(15, 13), ['ask', 'continue'], 0), { enabled: false, reason: 'Not enough coins' });
   assert.deepEqual(toolsBlock(eco(null, 0, { continue: 3 }), ['ask', 'continue'], 0), { enabled: false, reason: '0 left' });
-});
-
-test('pluralise', () => {
-  assert.equal(pluralise(1, 'question'), '1 question');
-  assert.equal(pluralise(0, 'question'), '0 questions');
-  assert.equal(pluralise(2, 'inspection'), '2 inspections');
-  assert.equal(pluralise(1, 'conversation'), '1 conversation');
-  assert.equal(pluralise(3, 'conversation'), '3 conversations');
 });
 
 test('noThoughtBlock says the character did not think, escaped', () => {

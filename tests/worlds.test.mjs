@@ -6,7 +6,6 @@ import { listCases } from '../server/cases.mjs';
 import { cases } from '../server/cases/index.mjs';
 
 const banana = '<path d="M5 4c-2 8 5 16 14 14-6 5-15 1-16-6C2 8 3 5 5 4zm0 0 2-1"/>';
-const star = '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4l-5.3 3 1.2-6-4.5-4.1 6-.7z"/>';
 
 test("grove text is today's text", () => {
   const w = worldFor('grove');
@@ -16,15 +15,8 @@ test("grove text is today's text", () => {
   assert.deepEqual(w.palette, { ground: '#82a75e', label: '#40533c', labelBg: '#fff6dd' });
 });
 
-test('tower text', () => {
-  const w = worldFor('tower');
-  assert.deepEqual(w.text, { place: 'Wizard Tower', eyebrow: 'TOWER', day: 'POTION DAY', one: 'apprentice', many: 'apprentices', castLabel: 'APPRENTICE', hint: 'Walk with WASD / arrows. Press E next to an apprentice.', oneWithArticle: 'an apprentice', investigator: 'inspector', icon: star });
-  assert.deepEqual(w.art, { cast: '/assets/tower/apprentices.png', idle: '/assets/tower/apprentice-idle.png', walk: '/assets/tower/inspector-walk.png', props: '/assets/tower/tower-props.png' });
-  assert.deepEqual(w.palette, { ground: '#5d566e', label: '#3d3550', labelBg: '#f3ecff' });
-});
-
 test('packs match the server worlds', () => {
-  for (const id of ['grove', 'tower']) {
+  for (const id of ['grove']) {
     const w = worldFor(id), s = worlds[id];
     assert.equal(w.id, s.id);
     assert.equal(w.text.place, s.place);
@@ -36,6 +28,7 @@ test('packs match the server worlds', () => {
 
 test('unknown world is the grove', () => {
   assert.equal(worldFor(undefined).id, 'grove');
+  assert.equal(worldFor('tower').id, 'grove');
   assert.equal(worldFor('moon').id, 'grove');
 });
 
@@ -45,23 +38,17 @@ test('catalog rows name their world', () => {
   assert.equal(rows.find(r => r.id === 'friends-roundtable').world, 'friends');
 });
 
-test('the tower measures its art; the grove keeps its tuned tables', () => {
-  assert.deepEqual(worldFor('tower').heights, { cast: 47, investigator: 45 });
-  assert.equal(worldFor('grove').heights, undefined);
-});
-
 import { worlds as serverWorlds } from '../server/worlds.mjs';
 test('every world sets an agent count from 3 to 5', () => {
   for (const w of Object.values(serverWorlds)) assert.ok(Number.isInteger(w.agents) && w.agents >= 3 && w.agents <= 5);
   assert.equal(serverWorlds.grove.agents, 4);
-  assert.equal(serverWorlds.tower.agents, 3);
+  assert.equal(serverWorlds.tower, undefined);
 });
 
 test('friends pack is a roundtable', () => {
   const w = worldFor('friends');
   assert.equal(w.scene, 'roundtable');
   assert.equal(worldFor('grove').scene, undefined);
-  assert.equal(worldFor('tower').scene, undefined);
   assert.deepEqual(w.text, { ...w.text, place: 'The Roundtable', eyebrow: 'FRIENDS', day: 'GAME NIGHT', one: 'friend', many: 'friends', castLabel: 'FRIEND', hint: 'Click a friend at the table, or pick one on the left.' });
   assert.deepEqual(w.art, { cast: '', idle: '', walk: '', props: '' });
   assert.deepEqual(w.slots, []);
@@ -90,7 +77,7 @@ test('factory_pack_matches_server_world', () => {
 });
 
 test('walking_packs_have_no_factory_fields', () => {
-  for (const id of ['grove', 'tower', 'friends']) {
+  for (const id of ['grove', 'friends']) {
     const w = worldFor(id);
     assert.equal(w.figures, undefined); assert.equal(w.floor, undefined); assert.equal(w.stops, undefined);
   }

@@ -44,7 +44,7 @@ test('hue_shift_ignores_transparent_and_bad_colours', () => {
 test('slots_spread', () => {
   const fixed = [[116, 156], [364, 156], [364, 268]];
   const stops = [[132, 276], [244, 276]];
-  for (const id of ['grove', 'tower']) {
+  for (const id of ['grove']) {
     const { slots } = worldFor(id);
     assert.equal(slots.length, 5);
     fixed.forEach(([x, y], i) => assert.deepEqual([slots[i].x, slots[i].y], [x, y]));
@@ -84,7 +84,7 @@ test('case_board_faces_per_world', () => {
   assert.deepEqual(faceSheetPlan('tower', cast.slice(0, 3), 5).map((s) => s.key), [null, null]);
   // the stylesheet reads each world's own variable for its preview line
   const css = readFileSync(new URL('../client/banana.css', import.meta.url), 'utf8');
-  for (const world of ['grove', 'tower']) for (const i of [3, 4]) {
+  for (const world of ['grove']) for (const i of [3, 4]) {
     assert.ok(css.includes(`.monkey-line[data-world="${world}"] .slot-${i}.monkey-face { background-image: var(${faceSheetVar(world, i)}`), `${world} ${i}`);
   }
   assert.ok(!/--face-sheet-\d/.test(css), 'no world-less variable');

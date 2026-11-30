@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { setText } from '../client/text.ts';
 import { hudShell, castCard } from '../client/hud.ts';
-import { coinLabel, toolChip, toolBlock, toolsBlock, toolCard, toolGuide, reasoningBlock, noThoughtBlock, threadPanel, talkBriefingSteps, talkBriefingList, talkVerdictLabel, notInCase, coinHint, HINTS, ARBITER_TOOLS } from '../client/tools.ts';
+import { toolChip, toolBlock, toolsBlock, toolCard, toolGuide, reasoningBlock, noThoughtBlock, threadPanel, talkBriefingSteps, talkBriefingList, talkVerdictLabel, notInCase, coinHint, HINTS, ARBITER_TOOLS } from '../client/tools.ts';
 import { interviewPanel, briefingPanel, evidencePanel } from '../client/dialogue.ts';
 import { quotesPanel } from '../client/talk-ui.ts';
 import { accusePanel } from '../client/accuse.ts';
@@ -86,8 +86,6 @@ markup('reasoning', () => reasoningBlock({ sourceEventId: 'e1', reasoning: 'r' }
 markup('no thought', () => noThoughtBlock('Pip', 2));
 markup('thread panel pending', () => threadPanel([{ character: 'pip', text: 'hi' }], { pip: 'Pip' }, 2));
 markup('talk briefing list', () => talkBriefingList());
-raw('coin label budget', () => coinLabel(eco(15, 6)));
-raw('coin label none', () => coinLabel(eco(null, 4)));
 raw('tool chip', () => toolChip(eco(null), 'inspect'));
 raw('tool block none', () => toolBlock({ ...eco(15), charges: { inspect: { max: 1, used: 1 }, continue: { max: 3, used: 0 } } }, 'inspect', 0).reason);
 raw('tool block not enough', () => toolBlock(eco(15, 14), 'inspect', 0).reason);

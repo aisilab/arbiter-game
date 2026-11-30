@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COPY, fieldCopy, sectionOf } from '../server/admin/maker-copy.js';
+import { COPY, fieldCopy, routeOf } from '../server/admin/maker-copy.js';
 import { knowledgeLines, linesText } from '../server/admin/maker.js';
 import { rawOf, fieldsOf } from '../server/content-paths.mjs';
 import renaissance from '../server/cases/renaissance-traveler.mjs';
@@ -10,7 +10,8 @@ test('knowledge_lines_roundtrip', () => {
   assert.equal(linesText(['a', 'b']), 'a\nb');
 });
 
-test('section_of', () => {
+test('route_of_titles', () => {
+  const sectionOf = (path, structure) => routeOf(path, structure).title;
   const s = { characters: [{ id: 'momo', name: 'momo' }, { id: 'ottavio', name: 'Ottavio' }], parts: [{ id: 'carrier', label: 'The carrier' }] };
   assert.equal(sectionOf('characters.momo.name', s), 'Character: Momo');
   assert.equal(sectionOf('talk.slips.ottavio.0.line', s), 'Character: Ottavio');

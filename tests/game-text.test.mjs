@@ -27,11 +27,11 @@ test('fields_cover_all', () => {
   assert.equal(new Set(paths).size, paths.length);
   for (const key of Object.keys(defaults)) assert.ok(paths.includes(`ui.${key}`));
   assert.ok(!paths.includes('prompt.interview') && paths.includes('prompt.thread'));
-  assert.equal(Object.keys(worlds).length, 6);
+  assert.equal(Object.keys(worlds).length, 5);
   for (const id of Object.keys(worlds)) for (const f of ['frame', 'persona', 'memory', 'cast.one', 'cast.many']) assert.ok(paths.includes(`worlds.${id}.${f}`), `${id}.${f}`);
   assert.equal(fields.find(f => f.path === 'worlds.grove.cast.one').value, 'a monkey');
   assert.equal(fields.find(f => f.path === 'prompt.thread').value, DEFAULT_TEMPLATES.thread);
-  assert.equal(paths.length, 2 + 1 + 6 * 5);
+  assert.equal(paths.length, 2 + 1 + 5 * 5);
 });
 
 test('check_game_edit', () => {
@@ -78,7 +78,7 @@ test('world_edit_builds_prompts_without_mutating', () => {
   assert.equal(out.worlds.grove.persona, 'ape');
   assert.equal(out.worlds.grove.cast.one, 'an ape');
   assert.equal(out.worlds.grove.cast.many, 'monkeys');
-  assert.equal(out.worlds.tower, worlds.tower);
+  assert.equal(out.worlds.friends, worlds.friends);
   assert.ok(Object.isFrozen(out.worlds) && Object.isFrozen(out.worlds.grove) && Object.isFrozen(out.worlds.grove.cast));
   assert.equal(out.prompts.thread, DEFAULT_TEMPLATES.thread);
   assert.match(out.prompts.interviewVersion, /^interview-v6\+[0-9a-f]{8}$/);

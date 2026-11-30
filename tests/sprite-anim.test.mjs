@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { frameAt, actorAnimation, ANCHOR, ACTOR_IDS, MISSING_ART } from '../client/sprite-anim.ts';
+import { frameAt, actorAnimation, ANCHOR, ACTOR_IDS } from '../client/sprite-anim.ts';
 
 const F = [
   { x: 0, y: 0, w: 192, h: 288, duration: 500 },
@@ -52,9 +52,4 @@ test('table_keys_exist_in_pack_json', () => {
     assert.equal(e.frames.length, 6);
     for (const f of e.frames) { assert.equal(f.w, 192); assert.equal(f.h, 288); }
   }
-});
-test('missing_art_lists_alex_nora_sam_and_ken_think', () => {
-  const t = MISSING_ART.join(' ');
-  for (const w of ['Alex', 'Nora', 'Sam', 'Ken', 'thinking', 'temporary runtime rig', 'painted at runtime']) assert.match(t, new RegExp(w));
-  assert.doesNotMatch(t, /walk cycle|seated cycle/i);
 });

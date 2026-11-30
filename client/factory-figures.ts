@@ -16,9 +16,7 @@ export interface FigureArt {
   sizes?: Record<string, number>;
   density: number;
   labelLift: number;
-  /** Walk-cycle frames `<detective>-walk-<i>.png`; absent: the detective hops in its still pose. */
-  walkFrames?: number;
-  /** The detective's walk as one supplied sprite sheet, drawn as it is (wins over walkFrames). */
+  /** The detective's walk as one supplied sprite sheet, drawn as it is; absent: the detective hops in its still pose. */
   walkSheet?: WalkSheet;
   /** Drawn loops `<sprite>-idle-<i>.png` (every sprite) and `<sprite>-talk-<i>.png` (count by sprite);
    * absent: the still poses breathe and bob in code. `think`: drawn thinking loops `<sprite>-think-<i>.png` by sprite
@@ -96,10 +94,6 @@ export function stopPropsOf(art: FigureArt): { briefing: string; report: string 
   return art.stopProps ?? { briefing: 'case-folder', report: 'notebook' };
 }
 
-export function walkFrameUrl(art: FigureArt, i: number): string {
-  return `${art.base}/${art.detective}-walk-${i}.png`;
-}
-
 export function loopUrl(art: FigureArt, sprite: string, kind: 'idle' | 'talk' | 'think', i: number): string {
   return `${art.base}/${sprite}-${kind}-${i}.png`;
 }
@@ -111,7 +105,7 @@ export function drawnOf(art: FigureArt, sprite: string): Drawn {
   return {
     idle: art.loops?.idle ?? 0,
     talk: art.loops?.talk[sprite] ?? 0,
-    walk: sprite === art.detective ? art.walkSheet?.frames ?? art.walkFrames ?? 0 : 0,
+    walk: sprite === art.detective ? art.walkSheet?.frames ?? 0 : 0,
     ...(think !== undefined ? { think } : {}),
     ...(blink !== undefined ? { blink } : {}),
   };

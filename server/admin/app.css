@@ -43,11 +43,9 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; padding: 0 28px 28px; background: var(--board, var(--bg)); color: var(--fg); font: var(--fs)/1.5 var(--sans); }
-.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 pre, code, kbd { font-family: var(--mono); }
 a { color: var(--accent); }
 .muted { color: var(--muted); }
-.dim { color: var(--dim); }
 
 button, input, select, textarea { font: inherit; color: var(--fg); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 input, select, textarea { font-family: var(--sans); min-height: 32px; padding: 0 10px; }

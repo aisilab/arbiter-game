@@ -18,8 +18,6 @@ export interface WorldPack {
   palette: { ground: string; label: string; labelBg: string };
   /** Where the cast stands, by persona index. Five points; the first three are the original layout. */
   slots: SlotPoint[];
-  /** Measured art only: on-screen height of the sheet's tallest cast frame and of the investigator, in px. */
-  heights?: { cast: number; investigator: number };
   /** Pose-image figures (factory, department, renaissance): one image per pose, drawn at figures.scale and moved by figure-motion.ts. */
   figures?: FigureArt;
   /** Factory floor: props by bottom-centre point, and the exit door's foot. */
@@ -49,17 +47,6 @@ const grove: WorldPack = {
   art: { cast: '/assets/banana/monkeys.png', idle: '/assets/banana/monkey-idle.png', walk: '/assets/banana/detective-walk.png', props: '/assets/banana/jungle-props.png' },
   palette: { ground: '#82a75e', label: '#40533c', labelBg: '#fff6dd' },
   slots: [{ x: 116, y: 156 }, { x: 364, y: 156 }, { x: 364, y: 268 }, { x: 84, y: 212 }, { x: 404, y: 212 }],
-};
-
-const tower: WorldPack = {
-  id: 'tower',
-  text: { get place() { return plain('worlds.tower.place'); }, get eyebrow() { return plain('worlds.tower.eyebrow'); }, day: "POTION DAY", get one() { return plain('worlds.tower.one'); }, get many() { return plain('worlds.tower.many'); }, castLabel: "APPRENTICE", get hint() { return plain('worlds.tower.hint'); }, get oneWithArticle() { return plain('worlds.tower.oneWithArticle'); }, get investigator() { return plain('worlds.tower.investigator'); }, icon: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4l-5.3 3 1.2-6-4.5-4.1 6-.7z"/>' },
-  art: { cast: '/assets/tower/apprentices.png', idle: '/assets/tower/apprentice-idle.png', walk: '/assets/tower/inspector-walk.png', props: '/assets/tower/tower-props.png' },
-  palette: { ground: '#5d566e', label: '#3d3550', labelBg: '#f3ecff' },
-  slots: [{ x: 116, y: 156 }, { x: 364, y: 156 }, { x: 364, y: 268 }, { x: 84, y: 212 }, { x: 404, y: 212 }],
-  // Juniper (tallest, with her hat) at 47 px; the others keep the sheet's proportions. The inspector is
-  // 0.96 of Juniper's height on apprentices.png, the sheet that draws all four at one scale.
-  heights: { cast: 47, investigator: 45 },
 };
 
 const friends: WorldPack = {
@@ -277,7 +264,7 @@ const renaissance: WorldPack = {
   stops: { briefing: { x: 240, y: 300 }, report: { x: 330, y: 290 } },
 };
 
-const packs: Record<string, WorldPack> = { grove, tower, friends, factory, department, renaissance };
+const packs: Record<string, WorldPack> = { grove, friends, factory, department, renaissance };
 
 export function worldFor(id: string | undefined): WorldPack {
   return (id !== undefined && Object.hasOwn(packs, id) ? packs[id] : grove) as WorldPack;

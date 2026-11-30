@@ -30,14 +30,7 @@ export const ARBITER_TOOLS: { tool: ArbiterTool; name: string; icon: string; doe
 const svg = (path: string): string => baseSvg(path, 18, 1.6);
 const toolOf = (tool: ArbiterTool) => ARBITER_TOOLS.find(t => t.tool === tool)!;
 
-/** "1 question", "2 questions". */
-export const pluralise = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
-
 const plural = (n: number): string => plainTn('tools.coin', n);
-
-export function coinLabel(e: Economy): string {
-  return e.budget == null ? plural(e.spent) : plain('tools.coinsOf', { spent: e.spent, budget: e.budget });
-}
 
 function left(e: Economy, tool: Tool): number | null {
   if (tool === 'ask') return null;

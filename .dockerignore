@@ -10,5 +10,3 @@ docs
 art
 tests
 playwright-report
-scripts/teaser/out
-scripts/teaser/cache
