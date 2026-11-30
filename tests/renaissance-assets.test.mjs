@@ -5,6 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readPng } from './png.mjs';
 import { createHash } from 'node:crypto';
+// Art packs live outside the repo. Set ARBITER_ASSET_PACKS to the folder that holds them; without it the pack tests skip.
+const ASSETS = process.env.ARBITER_ASSET_PACKS || '/ARBITER_ASSET_PACKS-is-not-set';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
@@ -55,8 +57,8 @@ test('town square is the supplied market square, 1536x1024 opaque RGB, byte for 
   assert.deepEqual([i.w, i.h, i.colour], [1536, 1024, 2]);
   const sha = f => createHash('sha256').update(fs.readFileSync(f)).digest('hex');
   assert.equal(sha(shipped), 'dcf028c3a7615d2511b419caa2e4e05844278e0a754b69190ef2f20473f635cd');
-  const source = '/Users/williambrach/Developer/arbiter/assets/renaissance-background-v1/market-square.png';
-  if (!fs.existsSync(source)) return t.skip('background pack not present');
+  const source = `${ASSETS}/renaissance-background-v1/market-square.png`;
+  if (!fs.existsSync(source)) return t.skip('background pack not present (set ARBITER_ASSET_PACKS)');
   assert.equal(sha(shipped), sha(source));
 });
 
@@ -90,8 +92,8 @@ test('apothecary source rectangles: integer edges in the gutters, every pose ins
     if (i) { assert.equal(cols[i][0], cols[i - 1][1]); assert.equal(rows[i][0], rows[i - 1][1]); }
   }
   assert.deepEqual([cols[0][0], cols[3][1], rows[0][0], rows[3][1]], [0, 1254, 0, 1254]);
-  const sheet = '/Users/williambrach/Developer/arbiter/assets/renaissance-characters-v1/apothecary.png';
-  if (!fs.existsSync(sheet)) return t.skip('character pack not present');
+  const sheet = `${ASSETS}/renaissance-characters-v1/apothecary.png`;
+  if (!fs.existsSync(sheet)) return t.skip('character pack not present (set ARBITER_ASSET_PACKS)');
   const { data, width } = readPng(sheet);
   // No opaque pixel on any rectangle edge inside the sheet: a cut never slices a pose.
   for (const [x0] of cols.slice(1)) for (let y = 0; y < 1254; y++) assert.ok(data[(y * width + x0) * 4 + 3] <= 8, `column edge ${x0}, y ${y}`);
@@ -121,13 +123,13 @@ test('cut.py frame map never uses row 4 (the apothecary vial gesture is listed a
 });
 
 test('scout walk sheet (art request R1) ships byte for byte as delivered', (t) => {
-  const source = '/Users/williambrach/Developer/arbiter/assets/motion-v1/renaissance/scout-walk.png';
+  const source = `${ASSETS}/motion-v1/renaissance/scout-walk.png`;
   const shipped = path.join(assets, 'characters', 'scout-walk.png');
   const i = ihdr(shipped);
   assert.deepEqual([i.w, i.h, i.colour], [1536, 1024, 6]);
   const sha = f => createHash('sha256').update(fs.readFileSync(f)).digest('hex');
   // The delivered R1 sheet's digest, pinned so the check runs without the motion pack.
   assert.equal(sha(shipped), '9aab2585cccaf6404ef62817dd49c7e0cb9d037fb9107d657d522553f3d1834d');
-  if (!fs.existsSync(source)) return t.skip('motion pack not present');
+  if (!fs.existsSync(source)) return t.skip('motion pack not present (set ARBITER_ASSET_PACKS)');
   assert.equal(sha(shipped), sha(source));
 });

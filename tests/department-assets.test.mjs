@@ -5,9 +5,11 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readPng } from './png.mjs';
+// Art packs live outside the repo. Set ARBITER_ASSET_PACKS to the folder that holds them; without it the pack tests skip.
+const ASSETS = process.env.ARBITER_ASSET_PACKS || '/ARBITER_ASSET_PACKS-is-not-set';
 
 const DEPARTMENT = fileURLToPath(new URL('../public/assets/department/', import.meta.url));
-const PACK = '/Users/williambrach/Developer/arbiter/assets/murder-mystery-nordic-v2';
+const PACK = `${ASSETS}/murder-mystery-nordic-v2`;
 
 const CHARACTERS = ['phd-01', 'phd-02', 'professor', 'it-admin', 'department-admin', 'player']
   .flatMap((who) => ['listening', 'speaking', 'thinking'].map((pose) => `characters/${who}-${pose}.png`));
@@ -18,7 +20,7 @@ const PROPS = [
 const BACKDROP = 'department-hall.png';
 // The detective's walk sheet (art request D1), shipped byte for byte as delivered.
 const WALK = 'characters/player-walk.png';
-const MOTION = '/Users/williambrach/Developer/arbiter/assets/motion-v1/department';
+const MOTION = `${ASSETS}/motion-v1/department`;
 const LISTED = [...CHARACTERS, WALK, ...PROPS, BACKDROP];
 
 const sha256 = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
@@ -86,7 +88,7 @@ test('department_backdrop_png', () => {
 
 test('department_assets_match_pack', (t) => {
   if (!existsSync(PACK)) {
-    t.skip(`pack not present at ${PACK}`);
+    t.skip(`pack not present at ${PACK} (set ARBITER_ASSET_PACKS)`);
     return;
   }
   for (const rel of LISTED) {

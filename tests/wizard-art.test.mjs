@@ -6,12 +6,14 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readPng } from './png.mjs';
+// Art packs live outside the repo. Set ARBITER_ASSET_PACKS to the folder that holds them; without it the pack tests skip.
+const ASSETS = process.env.ARBITER_ASSET_PACKS || '/ARBITER_ASSET_PACKS-is-not-set';
 
 const dir = new URL('../public/assets/renaissance/characters/', import.meta.url);
 const file = name => fileURLToPath(new URL(`wizard-${name}.png`, dir));
 const cutter = fileURLToPath(new URL('../art/renaissance/cut.py', import.meta.url));
 const css = readFileSync(new URL('../client/renaissance.css', import.meta.url), 'utf8');
-const SHEET = '/Users/williambrach/Developer/arbiter/assets/motion-v1/renaissance/wizard-conversation.png';
+const SHEET = `${ASSETS}/motion-v1/renaissance/wizard-conversation.png`;
 // The delivered R2 sheet's digest, pinned so a re-delivered sheet is noticed.
 const SHEET_SHA = '22f65c9d3b5be04cadc6a18967b6af15069484a98c00ed245892d4fc6461e6f4';
 // Sheet frames 1-8 in order: idle (neutral, breath, neutral, blink), talk, think.
@@ -91,7 +93,7 @@ test('differs from the inventor: Ottavio has his own art, not a recolour of Matt
 });
 
 test('the shipped frames are a fresh cut of the delivered R2 sheet', (t) => {
-  if (!existsSync(SHEET)) return t.skip('motion pack not present');
+  if (!existsSync(SHEET)) return t.skip('motion pack not present (set ARBITER_ASSET_PACKS)');
   assert.equal(createHash('sha256').update(readFileSync(SHEET)).digest('hex'), SHEET_SHA);
   const r = spawnSync('python3', ['-I', cutter, '--wizard', SHEET, '--check'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);

@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
+// Art packs live outside the repo. Set ARBITER_ASSET_PACKS to the folder that holds them; without it the pack tests skip.
+const ASSETS = process.env.ARBITER_ASSET_PACKS || '/ARBITER_ASSET_PACKS-is-not-set';
 
 const css = readFileSync(new URL('../client/renaissance.css', import.meta.url), 'utf8');
 const local = new URL('../public/assets/renaissance/expansion/atlas.json', import.meta.url);
-const atlasPath = existsSync(local) ? local : '/Users/williambrach/Developer/arbiter/assets/castelvento-expansion-v1/atlas.json';
+const atlasPath = existsSync(local) ? local : `${ASSETS}/castelvento-expansion-v1/atlas.json`;
 const atlas = JSON.parse(readFileSync(atlasPath, 'utf8'));
 const sheet = atlas.sheets.find((s) => s.file === 'inventory-objects.png');
 const R = '#app[data-world="renaissance"]';

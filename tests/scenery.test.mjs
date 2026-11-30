@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import * as m from '../client/scenery.ts';
+// Art packs live outside the repo. Set ARBITER_ASSET_PACKS to the folder that holds them; without it the pack tests skip.
+const ASSETS = process.env.ARBITER_ASSET_PACKS || '/ARBITER_ASSET_PACKS-is-not-set';
 
 const atlas = JSON.parse(readFileSync(new URL('../public/assets/renaissance/expansion/atlas.json', import.meta.url), 'utf8'));
 const barrel = () => m.atlasItem(atlas, 'market-props.png', 'barrel');
@@ -34,8 +36,8 @@ test('unknown_id_undefined', () => {
   assert.equal(m.atlasItem(atlas, 'nope.png', 'barrel'), undefined);
 });
 test('copies_byte_identical', t => {
-  const src = '/Users/williambrach/Developer/arbiter/assets/castelvento-expansion-v1/';
-  if (!existsSync(src)) return t.skip('source dir missing');
+  const src = `${ASSETS}/castelvento-expansion-v1/`;
+  if (!existsSync(src)) return t.skip('source dir missing (set ARBITER_ASSET_PACKS)');
   for (const f of ['market-props.png', 'inventory-objects.png', 'atlas.json']) {
     const h = p => createHash('sha256').update(readFileSync(p)).digest('hex');
     assert.equal(h(new URL(`../public/assets/renaissance/expansion/${f}`, import.meta.url)), h(src + f));

@@ -9,7 +9,7 @@
     "dev": "node server/dev.mjs",
     "build": "tsc --noEmit && vite build",
     "start": "node --env-file-if-exists=.env server/index.mjs",
-    "test": "node --test tests/*.test.mjs",
+    "test": "node --test tests/*.test.mjs tests/regression/*.test.mjs",
     "loadtest": "node tests/loadtest.mjs",
     "cases:prompt": "node scripts/case-prompt.mjs",
     "test:e2e": "npm run build && playwright test"

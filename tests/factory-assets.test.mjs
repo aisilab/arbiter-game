@@ -4,9 +4,11 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+// Art packs live outside the repo. Set ARBITER_ASSET_PACKS to the folder that holds them; without it the pack tests skip.
+const ASSETS = process.env.ARBITER_ASSET_PACKS || '/ARBITER_ASSET_PACKS-is-not-set';
 
 const FACTORY = fileURLToPath(new URL('../public/assets/factory/', import.meta.url));
-const PACK_EXPORTS = '/Users/williambrach/Developer/arbiter/assets/factory-sprites-v3/exports';
+const PACK_EXPORTS = `${ASSETS}/factory-sprites-v3/exports`;
 
 const CHARACTERS = ['detective', 'worker-01', 'worker-02', 'worker-03', 'worker-04', 'worker-05']
   .flatMap((who) => ['listening', 'speaking', 'thinking'].map((pose) => `characters/${who}-${pose}.png`));
@@ -16,7 +18,7 @@ const PROPS = [
 ].map((id) => `props/${id}.png`);
 // The detective's walk sheet (art request F1), shipped byte for byte as delivered.
 const WALK = 'characters/detective-walk.png';
-const MOTION = '/Users/williambrach/Developer/arbiter/assets/motion-v1/factory';
+const MOTION = `${ASSETS}/motion-v1/factory`;
 const LISTED = [...CHARACTERS, WALK, ...PROPS];
 
 const sha256 = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
@@ -43,7 +45,7 @@ test('factory_character_size', () => {
 
 test('factory_assets_match_pack', (t) => {
   if (!existsSync(PACK_EXPORTS)) {
-    t.skip(`pack not present at ${PACK_EXPORTS}`);
+    t.skip(`pack not present at ${PACK_EXPORTS} (set ARBITER_ASSET_PACKS)`);
     return;
   }
   for (const rel of LISTED) {
@@ -56,7 +58,7 @@ test('factory_walk_sheet_untouched', (t) => {
   // The delivered F1 sheet's digest, pinned so the check runs without the motion pack.
   assert.equal(sha256(join(FACTORY, WALK)), 'b786b446e5b5d0e7878077b6ebb40b51adcaa165e6166535f9d543a655de53ad');
   if (!existsSync(join(MOTION, 'detective-walk.png'))) {
-    t.skip('motion pack not present');
+    t.skip('motion pack not present (set ARBITER_ASSET_PACKS)');
     return;
   }
   assert.equal(sha256(join(FACTORY, WALK)), sha256(join(MOTION, 'detective-walk.png')));

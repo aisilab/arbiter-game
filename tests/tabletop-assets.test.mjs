@@ -4,9 +4,11 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+// Art packs live outside the repo. Set ARBITER_ASSET_PACKS to the folder that holds them; without it the pack tests skip.
+const ASSETS = process.env.ARBITER_ASSET_PACKS || '/ARBITER_ASSET_PACKS-is-not-set';
 
 const TABLETOP = fileURLToPath(new URL('../public/assets/tabletop/', import.meta.url));
-const PACK = '/Users/williambrach/Developer/arbiter/assets/tabletop-v2';
+const PACK = `${ASSETS}/tabletop-v2`;
 const SOURCE = readFileSync(new URL('../client/roundtable.ts', import.meta.url), 'utf8');
 const PROP = /'(card_[A-Za-z0-9_]+|dice_\d+|tea_\d+|cup|cookie)'/g;
 const sha = path => createHash('sha256').update(readFileSync(path)).digest('hex');
@@ -57,7 +59,7 @@ test('props and licences are unchanged bytes (pinned hashes, no pack needed)', (
 });
 
 test('props and licences are byte copies of the pack', (t) => {
-  if (!existsSync(PACK)) { t.skip(`pack not present at ${PACK}`); return; }
+  if (!existsSync(PACK)) { t.skip(`pack not present at ${PACK} (set ARBITER_ASSET_PACKS)`); return; }
   for (const name of [...preloaded()].map(n => `${n}.png`).concat(['SOURCES.md', 'KENNEY-LICENSE.txt', 'FLEURMAN-LICENSE.txt'])) {
     assert.equal(sha(join(TABLETOP, name)), sha(join(PACK, name)), `${name} differs from the pack`);
   }

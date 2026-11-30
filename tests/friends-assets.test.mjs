@@ -4,9 +4,11 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+// Art packs live outside the repo. Set ARBITER_ASSET_PACKS to the folder that holds them; without it the pack tests skip.
+const ASSETS = process.env.ARBITER_ASSET_PACKS || '/ARBITER_ASSET_PACKS-is-not-set';
 
 const FRIENDS = fileURLToPath(new URL('../public/assets/friends/', import.meta.url));
-const PACK = '/Users/williambrach/Developer/arbiter/assets/animated-sprites-v1';
+const PACK = `${ASSETS}/animated-sprites-v1`;
 const PACK_EXPORTS = join(PACK, 'exports');
 
 const CHARACTER_STRIPS = [
@@ -69,7 +71,7 @@ test('assets_listed_files_exist', () => {
 
 test('assets_match_pack_sha256', (t) => {
   if (!existsSync(PACK)) {
-    t.skip(`pack not present at ${PACK}`);
+    t.skip(`pack not present at ${PACK} (set ARBITER_ASSET_PACKS)`);
     return;
   }
   for (const rel of LISTED) {
