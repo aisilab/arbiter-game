@@ -4,7 +4,7 @@ const KINDS = {
   session_started: 'start', briefing_viewed: 'briefing', location_visited: 'visit',
   interview_question: 'question', interview_answer: 'answer',
   interview_failed: 'failure', verdict_submitted: 'verdict', debrief_viewed: 'debrief', session_reset: 'reset',
-  chatter_line: 'chatter', reasoning_inspected: 'inspect', chatter_failed: 'failure',
+  player_note: 'note', chatter_line: 'chatter', reasoning_inspected: 'inspect', chatter_failed: 'failure',
 };
 const SYSTEM_CAP = 20;
 const QUESTION_CAP = 2000;
@@ -32,7 +32,8 @@ export function toRow(e, ctx = {}, team = null) {
     reason: null, verdict: null, elapsedMs: isNum(e.elapsedMs) ? e.elapsedMs : null,
     cost: isNum(e.spend?.cost) ? e.spend.cost : null, team,
   };
-  if (kind === 'visit') row.text = e.location ?? null;
+  if (kind === 'note') row.text = typeof e.note === 'string' ? e.note : null;
+  else if (kind === 'visit') row.text = e.location ?? null;
   else if (kind === 'question') row.text = e.question ?? null;
   else if (kind === 'chatter' || kind === 'inspect' || (kind === 'failure' && e.type === 'chatter_failed')) {
     if (kind === 'chatter') row.text = e.text ?? null;

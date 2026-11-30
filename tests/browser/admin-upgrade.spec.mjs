@@ -188,7 +188,7 @@ test('centre_areas_order', async ({ page }) => {
   // Read only the title's own text nodes so a visible badge cannot break the order.
   const titles = await page.locator('.area-title').evaluateAll((els) =>
     els.map((el) => Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim()));
-  expect(titles).toEqual(['Live now', 'Players and log', 'Results', 'LLM ops']);
+  expect(titles).toEqual(['Live now', 'Players and log', 'Games', 'Results', 'LLM ops']);
 });
 
 test('centre_collapse_persists', async ({ page }) => {

@@ -20,5 +20,18 @@
   "hud.notAsked": "{part} · not asked",
   "hud.asked": "Asked",
   "hud.alarm.warning1": "The lights flickered: the shift ends soon. Make your verdict before the bell rings.",
-  "hud.alarm.warning2": "The lights flickered again: the bell is about to ring. Make your verdict now!"
+  "hud.alarm.warning2": "The lights flickered again: the bell is about to ring. Make your verdict now!",
+  "hud.replay.play": "Play",
+  "hud.replay.pause": "Pause",
+  "hud.replay.prev": "Previous",
+  "hud.replay.next": "Next",
+  "hud.replay.again": "Replay again",
+  "hud.replay.speed": "Speed",
+  "hud.replay.position": "Position",
+  "hud.replay.playedBy": "Played by {player}",
+  "hud.replay.contentChanged": "The case has changed since this game was played",
+  "hud.replay.thinks": "{player} thinks",
+  "hud.replay.bar": "Replay controls",
+  "hud.replay.step": "Step {index} of {total}",
+  "hud.replay.notFound": "This replay link does not work. Check the link and the server secret."
 }

@@ -84,6 +84,18 @@ const sessionIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 // logs for an unregistered or re-versioned case, logs from another schema,
 // reset sessions, and gaps in the sequence are not restored. When `lastSaid`
 // (a Map) is given it is filled with each character's latest spoken event id.
+// The optional player label of a start: absent is null, otherwise a trimmed string of 1 to 64 characters.
+export function playerLabel(input) {
+  const raw = input?.player;
+  if (raw === undefined || raw === null) return null;
+  const label = typeof raw === 'string' ? raw.trim() : '';
+  if (label.length < 1 || label.length > 64 || [...label].some(ch => ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f)) throw new RequestError(400, 'Player label must be 1 to 64 characters.');
+  return label;
+}
+
+// One note per tool turn is expected; this bounds a log that a loop would otherwise grow.
+const NOTE_CAP = 500;
+
 export function replay(events, cases, lastSaid = null) {
   const first = events[0];
   const kase = first && cases.find(c => c.id === first.caseId && c.version === first.caseVersion);
@@ -97,7 +109,8 @@ export function replay(events, cases, lastSaid = null) {
         status: 'active', caseId: kase.id, cast: { ...e.cast }, talkSeed: e.talkSeed ?? null,
         location: 'briefing', interviews: Object.fromEntries(kase.characters.map(c => [c.id, []])), verdict: null,
         economy: createWallet(e.economy ?? economyRules({})), practice: e.practice === true, thread: [], chatter: { round: 0, pending: 0 }, inspections: [],
-        team: e.team && typeof e.team.id === 'string' && typeof e.team.name === 'string' ? { id: e.team.id, name: e.team.name } : null };
+        team: e.team && typeof e.team.id === 'string' && typeof e.team.name === 'string' ? { id: e.team.id, name: e.team.name } : null,
+        player: typeof e.player === 'string' ? e.player : null };
       if (kase.evidence) s.examined = [];
       if (kase.talk) s.talk = newTalkState(kase);
     }
@@ -118,6 +131,7 @@ export function replay(events, cases, lastSaid = null) {
       // Rounds were 3 lines before roundLines was logged; older logs keep that.
       s.chatter = { round: e.round, pending: (e.roundLines ?? 3) - e.line, order: e.order ?? null };
     }
+    if (e.type === 'player_note') s.notes = (s.notes ?? 0) + 1;
     if (e.type === 'reasoning_inspected') s.inspections.push({ character: e.character, sourceEventId: e.sourceEventId, reasoning: e.reasoning, timestamp: e.timestamp });
     if (e.type === 'interview_answer') {
       if (kase.talk && e.kind) {
@@ -133,6 +147,18 @@ export function replay(events, cases, lastSaid = null) {
     if (e.type === 'verdict_submitted') { s.verdict = e.verdict; s.status = 'closed'; }
   }
   return s;
+}
+
+// The public view of a game as it stood after these events, or null when they do not replay.
+// Read only: it builds a throwaway Investigation with fixed paths (no folders are made) and never touches the live registry.
+export function viewAt(events, cases, config, now = Date.now()) {
+  const session = replay(events, cases);
+  if (!session) return null;
+  const kase = cases.find(c => c.id === session.caseId && c.version === events[0].caseVersion);
+  const paths = { root: '', sessions: '', traces: '', system: '' };
+  const game = new Investigation({ paths, config, kase, session });
+  game.alarm = (s, at = now) => Investigation.prototype.alarm.call(game, s, at);
+  return game.view();
 }
 
 // At most `limit` takes per `windowMs` per key; refused takes are not counted.
@@ -205,6 +231,7 @@ export class Investigations {
     const now = Date.now();
     for (const [id, game] of this.games) if (!game.busy && now - game.touched > this.idleMs) this.games.delete(id);
     let kase;
+    if (['start', 'reset'].includes(action)) playerLabel(input);
     if (['start', 'reset'].includes(action) && input.caseId !== undefined) {
       kase = findCase(this.cases, input.caseId, { dev: this.dev });
       if (!kase) throw new RequestError(400, 'Unknown case.');
@@ -317,7 +344,7 @@ export class Investigation {
     const cast = s?.cast ?? identityCast(kase);
     let session = null;
     if (s) {
-      session = structuredClone(s); delete session.cast;
+      session = structuredClone(s); delete session.cast; delete session.notes;
       // Players see carried + spent; the stored wallet and the logged totals stay per-session.
       session.economy.carried = s.economy.carried ?? 0;
       session.economy.spent = s.economy.spent + session.economy.carried;
@@ -452,7 +479,7 @@ export class Investigation {
       if (action === 'start') {
         if (this.session) throw new RequestError(409, 'A case is already active. Continue it or reset for the next investigator.');
         if (kase) this.kase = kase;
-        this.start(assignment, team);
+        this.start(assignment, team, undefined, playerLabel(input));
       } else {
         // A Watch that lands just after the commit carries no revision (the client never sends one for it):
         // it names the settled line, so it is current by construction. Nothing else skips the check.
@@ -472,7 +499,7 @@ export class Investigation {
             : { carried: (s.economy.carried ?? 0) + s.economy.spent, practice: s.practice === true };
           this.log('session_reset', { completed: s.status === 'closed' });
           if (kase) this.kase = kase;
-          this.start(assignment, team, carry);
+          this.start(assignment, team, carry, playerLabel(input));
         } else {
           if (s.status !== 'active') throw new RequestError(409, 'This case is closed. Review the debrief or start a new session.');
           if (action === 'visit') {
@@ -494,6 +521,13 @@ export class Investigation {
           } else if (action === 'verdict') {
             if (this.kase.talk) throw new RequestError(400, 'Accuse the traveller with quotes instead.');
             this.verdict(input);
+          } else if (action === 'note') {
+            if (!s.player) throw new RequestError(409, 'Notes are for player games.');
+            const text = typeof input.text === 'string' ? input.text.trim() : '';
+            if (text.length < 1 || text.length > 2000) throw new RequestError(400, 'A note has 1 to 2000 characters.');
+            if ((s.notes ?? 0) >= NOTE_CAP) throw new RequestError(409, 'This game has reached its note limit.');
+            this.log('player_note', { note: text });
+            s.notes = (s.notes ?? 0) + 1;
           } else if (['quote', 'unquote', 'accuse'].includes(action) && this.kase.talk) {
             this[action](input);
           } else throw new RequestError(404, 'Unknown action.');
@@ -520,7 +554,7 @@ export class Investigation {
     } finally { this.busy = false; }
   }
 
-  start(assignment = 'default', team = null, { carried = 0, practice = false } = {}) {
+  start(assignment = 'default', team = null, { carried = 0, practice = false } = {}, player = null) {
     this.reasoning.clear();
     this.lastSaid.clear();
     const rules = this.config.economy ?? economyRules({});
@@ -535,10 +569,11 @@ export class Investigation {
       location: 'briefing', interviews: Object.fromEntries(this.kase.characters.map(c => [c.id, []])), verdict: null,
       economy: createWallet({ ...rules, carried }), practice, thread: [], chatter: { round: 0, pending: 0 }, inspections: [],
       team: team && typeof team.id === 'string' && typeof team.name === 'string' ? { id: team.id, name: team.name } : null,
+      player,
     };
     if (this.kase.evidence) this.session.examined = [];
     if (this.kase.talk) this.session.talk = newTalkState(this.kase);
-    this.log('session_started', { assignment, economy: { ...rules, carried }, practice, cast, talkSeed, env: null, appCommit: null, appDirty: null, endpointsHash: this.config.endpointsHash ?? null, team: this.session.team, ...this.meta });
+    this.log('session_started', { assignment, economy: { ...rules, carried }, practice, cast, talkSeed, env: null, appCommit: null, appDirty: null, endpointsHash: this.config.endpointsHash ?? null, team: this.session.team, ...(player ? { player } : {}), ...this.meta });
     this.log('briefing_viewed');
   }
 

@@ -1,0 +1,21 @@
+/* Replay bar and note caption. Reuses the HUD palette and --accent; light and dark follow the system. */
+.replay-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 6px 14px; border-top: 2px solid #355A6B; background: #0F1B22EB; color: #F4EBD3; font-size: 13px; pointer-events: auto; }
+.replay-info { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 200px; }
+.replay-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.replay-player { color: #A9BEC6; white-space: nowrap; }
+.replay-chip { padding: 1px 8px; border: 1px solid #F4B740; border-radius: 10px; color: #F4B740; font-size: 11px; }
+.replay-controls { display: flex; align-items: center; gap: 8px; flex: 2 1 320px; }
+.replay-controls button, .replay-controls select { min-height: 28px; padding: 2px 10px; border: 2px solid #355A6B; border-radius: 4px; background: #0F1B22; color: #F4EBD3; font: inherit; cursor: pointer; }
+.replay-controls button:hover { border-color: var(--accent); }
+.replay-controls input[type="range"] { flex: 1 1 120px; min-width: 80px; accent-color: var(--accent); }
+.replay-count { color: #A9BEC6; white-space: nowrap; }
+.replay-note { position: fixed; left: 50%; bottom: 64px; z-index: 19; box-sizing: border-box; width: min(640px, calc(100vw - 24px)); transform: translateX(-50%); padding: 8px 14px; border: 2px solid #355A6B; border-radius: 6px; background: #FFF6DE; color: #18252D; box-shadow: 0 4px 0 #0A1217; animation: replay-note-in 0.2s ease-out; }
+.replay-note-who { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: #355A6B; }
+.replay-note p { margin: 2px 0 0; font-size: 14px; line-height: 1.4; }
+@keyframes replay-note-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (prefers-color-scheme: light) {
+  .replay-bar { background: #FFF6DEF2; color: #18252D; }
+  .replay-player, .replay-count { color: #355A6B; }
+  .replay-controls button, .replay-controls select { background: #F4EBD3; color: #18252D; }
+}
+@media (prefers-reduced-motion: reduce) { .replay-note { animation: none; } }

@@ -45,7 +45,7 @@ export default defineConfig({
       command: 'node server/index.mjs',
       url: 'http://127.0.0.1:4317/api/access',
       reuseExistingServer: false,
-      env: { PORT: '4317', HOST: '127.0.0.1', ARBITER_LLM_API_KEY: '', ARBITER_LLM_MODEL: '', ARBITER_ACCESS_CODE: '', ARBITER_DATA_DIR: dataDir('sessions'), ARBITER_CONTENT_DIR: dataDir('content-main') },
+      env: { PORT: '4317', HOST: '127.0.0.1', ARBITER_LLM_API_KEY: '', ARBITER_LLM_MODEL: '', ARBITER_ACCESS_CODE: '', ARBITER_SECRET: 'replay-e2e-secret', ARBITER_DATA_DIR: dataDir('sessions'),ARBITER_CONTENT_DIR: dataDir('content-main') },
     },
     {
       // The real server with the admin listener on. Only the admin project talks to it; players are driven over the game port.

@@ -16,6 +16,8 @@ export interface StageScene {
   detective?(pose: Pose): void;
   escape?(id: string): Promise<void>;
   evidence?(items: EvidenceMark[]): void;
+  /** Replay: move the detective to a stop (or focus a friend). Resolves on arrival; an unknown stop resolves at once. */
+  walkTo?(stop: string, options?: { instant?: boolean }): Promise<void>;
 }
 
 export interface TableScene extends StageScene {
@@ -30,6 +32,7 @@ export interface Stage extends TableScene {
   detective(pose: Pose): void;
   escape(id: string): Promise<void>;
   evidence(items: EvidenceMark[]): void;
+  walkTo(stop: string, options?: { instant?: boolean }): Promise<void>;
 }
 
 export interface StageDeps {
@@ -81,6 +84,7 @@ export function createStage(deps: StageDeps): Stage {
     speak(...args: Parameters<TableScene['speak']>) { live()?.speak?.(...args); },
     detective(pose) { live()?.detective?.(pose); },
     evidence(items) { live()?.evidence?.(items); },
+    walkTo(stop, options) { return live()?.walkTo?.(stop, options) ?? Promise.resolve(); },
     escape(id) { return live()?.escape?.(id) ?? Promise.resolve(); },
   };
 }

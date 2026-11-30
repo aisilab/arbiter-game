@@ -2,7 +2,7 @@
 
 A short detective game: **The Banana Mystery**. The keeper said to leave the basket on the shared table, but someone moved it behind the picnic blanket and the bananas went missing. Four monkeys (Momo, Pip, Nori and Kiki) wait in a small jungle clearing; other cases include a roundtable of friends, a factory floor, After Hours (`department-murder`), a murder in a university department, and A Word Out of Time (`renaissance-traveler`), a hunt for a time traveller hiding in a 1489 Tuscan town. That makes five cases. Each game deals the characters into the case's parts at random, so a job label such as “The planner” moves between characters from game to game. Ask each character a quick question, then pick a role for each of them. Clues were removed on 2026-10-29: a game is the briefing, the interviews, a verdict, and a debrief. The live cases are `banana-mystery`, `friends-roundtable`, `factory-escape`, `department-murder` and `renaissance-traveler`, prompted as `interview-v6`. Kiki is a recoloured monkey until real art exists.
 
-The UI is a full-screen world with a HUD on top of it: a top bar, a left rail with the cast and the Arbiter tools, and dialogue, verdict and debrief panels over the world. The design source is the artifact "Arbiter · UI redesign". A rival Arbiter is deliberately not built, because no code plays the cases.
+The UI is a full-screen world with a HUD on top of it: a top bar, a left rail with the cast and the Arbiter tools, and dialogue, verdict and debrief panels over the world. The design source is the artifact "Arbiter · UI redesign". A rival Arbiter is deliberately not built. The only code that plays the cases is the LLM player (see "Playing with an LLM").
 
 The fast path needs one one-click interview question per character and one role pick for each. Answers are prompted to stay around 15–40 words. Confidence has three choices; a written explanation is optional. Free-text follow-ups remain available.
 
@@ -95,6 +95,66 @@ Inspect reasoning and Let them talk are the **Arbiter tools**. They sit in the l
 - **One data directory per event.** Team names persist in `teams.jsonl` and stay taken. Use a fresh `ARBITER_ENV` (data directory) for each event.
 
 Walk with WASD or the arrow keys, and press E or Space next to a monkey, the signpost or the start marker. Walking closes the dialogue box, and E opens it again. Clicking the world does not move the investigator; the destination buttons open a conversation or your verdict straight away. A basket of bananas sits on the picnic blanket. The characters blink and make small gestures on separate idle cycles, and react when you approach. Reduced-motion preferences disable these animations. Page turns keep drafts and the reading position; reduced-motion preferences disable those effects.
+
+## Playing with an LLM
+
+An LLM can play the cases as the Arbiter, over the same HTTP API a browser uses (`player/`). It uses the five tools (`ask`, `inspect_reasoning`, `let_them_talk`, `read_evidence`, `submit_verdict`) and never reads server files.
+
+1. Copy [ops/players.example.json](ops/players.example.json) to `ops/players.json` and keep the entries you need. Each entry is an endpoint (`name`, `baseUrl`, `model`, `keyEnv`, ...) plus an optional `protocol` (`native` tool calling, the default, or `text` for models that reply with one JSON object). `keyEnv` names the environment variable that holds the key, so keys never live in the file. Put keys in `.env`.
+2. Run against a server that is already up, or let the command start its own with `--serve`:
+
+```
+npm run player -- --model sdu-glm --case banana-mystery --runs 3
+npm run player -- --model qwen --serve --concurrency 2
+```
+
+Flags: `--model` (required, a profile name), `--case` (an id or `all`, default `all`), `--runs` per case (1), `--url` (`http://127.0.0.1:3001`), `--serve`, `--concurrency` (1), `--max-steps` (80), `--out` (`data/player-runs`), `--profiles` (`ops/players.json`), `--team NAME`. Games are labelled with the model name in the game log (`player`). By default a player plays without a team, so it never reaches the leaderboard; `--team NAME` plays as `NAME 1`, `NAME 2`, and so on (the name and number together are 2 to 24 letters, numbers and spaces). `--serve` starts a server inside the command on a free port with `ARBITER_ENV=players` unless you set `ARBITER_ENV`, so model games are kept in a separate data folder (`data/players/`) from human games, and it stops the server when the command ends or you press Ctrl-C. If the server asks for an access code, set `ARBITER_ACCESS_CODE`; it is never printed.
+
+Records go to `<out>/<runId>/`: one `<sessionId>.jsonl` per game (model turns and tool results) and a `summary.jsonl` with one line per game. Compare with human games:
+
+```
+npm run player:report -- --runs data/player-runs/<runId> --humans data/<ARBITER_ENV>/sessions
+```
+
+The table groups by case, content hash and model, with one `humans` row per case. It also writes `report.json` in the runs folder.
+
+### Notes and replays
+
+While it plays, the model can post a short note (1 to 2000 characters) with its reasoning. Notes are stored in the game log as `player_note` events. They change no game state, only games started with a `player` label accept them, and they show in the command centre transcript.
+
+Any recorded game, from a model or a person, can be watched again in the real game client. A replay is read-only: it sends nothing to the server, never writes to the log, and shows only what the player saw (no cast while the game was open, ROT13 reasoning in cipher cases). Model notes appear as speech from the player.
+
+A replay link looks like this:
+
+```
+<site>/?replay=<sessionId>&key=<key>
+```
+
+The key is an HMAC of the session id made with the server's `ARBITER_SECRET`, so a link only works on a server that has the same `ARBITER_SECRET` as the one that made it. The server must also serve a built `dist` (`npm run build`, then `npm start`). `npm run dev` also works: Vite serves the page and proxies `/api` (including the replay route) to the server on port 3001, which must use the same `ARBITER_SECRET`.
+
+Ways to get a link:
+
+- `npm run player -- --model sdu-glm --serve` prints `Replay: <url>` after each game. `--serve` sets a random `ARBITER_SECRET` when you have not set one. Add `--keep` (only with `--serve`) to leave the server running after the games until you press Ctrl-C, so the links stay valid.
+- `npm run replay:link -- --session <sessionId> --url http://127.0.0.1:3001` prints the link for a game on an existing server. It needs `ARBITER_SECRET` and never prints it.
+- The command centre has a Games list (newest first) with a Watch replay link for each game and a Transcript button.
+
+URL options, added with `&`:
+
+| Option | Effect |
+| --- | --- |
+| `chrome=0` | Hide the replay bar. |
+| `autoplay=1` | Start playing at once instead of paused. |
+| `speed=<0.5..4>` | Playback speed (1 is normal speed). |
+
+The page sets `data-replay` on the `<html>` element to `playing`, `paused` or `done`.
+
+To save a replay as a video, run:
+
+```
+npm run replay:video -- --url '<replay link>' --out game.mp4 --speed 1 --size 1920x1080
+```
+
+It opens the link in Chromium (Playwright) with the bar hidden, records the page until the replay is `done`, and converts the recording to mp4 with `ffmpeg`, which must be installed. Defaults: `--out replay.mp4`, `--speed 1`, `--size 1920x1080`, `--timeout 900` seconds. If `ffmpeg` is missing, the command stops with a message and keeps the `.webm` recording next to the output file.
 
 ## Writing a case
 

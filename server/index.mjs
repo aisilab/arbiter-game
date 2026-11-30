@@ -33,6 +33,8 @@ function loadVoids(file) {
   }
 }
 import { createAdmin } from './admin.mjs';
+import { buildReplay, replayKey, validReplayKey } from './replay.mjs';
+import { viewAt } from './session.mjs';
 import { createContentStore } from './content.mjs';
 import { loadUiDefaults } from './game-text.mjs';
 import { worlds } from './worlds.mjs';
@@ -44,7 +46,7 @@ import { createTrafficSampler, loadEvents, loadRound, readSessionEvents } from '
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const TOKEN_MS = 12 * 60 * 60_000;
-const actions = ['start', 'reset', 'visit', 'interview', 'inspect', 'continue', 'verdict', 'quote', 'unquote', 'accuse'];
+const actions = ['start', 'reset', 'visit', 'interview', 'inspect', 'continue', 'verdict', 'note', 'quote', 'unquote', 'accuse'];
 const tabPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sessionIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -74,6 +76,9 @@ export function createNdjsonSink(res) {
   return sink;
 }
 
+// Counts replay builds, so a test can tell a cached answer from a fresh one.
+export const replayStats = { built: 0 };
+
 export function createApp({ investigations, accessCode = '', secret = randomBytes(32).toString('hex'), trustProxy = false, staticFiles = null, metrics = null, publicDir = resolve(root, 'dist'), onHeartbeat = null, text = () => ({}), teams = createTeams({ file: null }), leaderboard = null, queueDepth = () => 0 }) {
   const files = staticFiles || loadStatic(publicDir);
   // Only wrong codes count. Behind a proxy or a shared network, every player
@@ -86,6 +91,9 @@ export function createApp({ investigations, accessCode = '', secret = randomByte
   };
   // Creating teams is the costly act; joining one is free. Only creations count.
   const newTeams = new WindowCounter({ limit: 200, windowMs: 60_000 });
+  // Building a replay folds the whole log, so replay requests are limited per address and finished replays are kept briefly.
+  const replayHits = new WindowCounter({ limit: 30, windowMs: 60_000 });
+  const replayCache = new Map();
   const validToken = req => !accessCode || verifyToken(secret, cookie(req, 'arbiter_access'), Date.now());
   const json = sendJson;
 
@@ -102,7 +110,7 @@ export function createApp({ investigations, accessCode = '', secret = randomByte
       const url = new URL(req.url, 'http://localhost');
       if (url.pathname.startsWith('/api/')) {
         const name = url.pathname.slice('/api/'.length);
-        route = ['health', 'access', 'cases', 'state', 'events', 'heartbeat', 'team', 'leaderboard', 'text', 'switch', ...actions].includes(name) ? `/api/${name}` : '/api/other';
+        route = name.startsWith('replay/') ? '/api/replay' : ['health', 'access', 'cases', 'state', 'events', 'heartbeat', 'team', 'leaderboard', 'text', 'switch', 'replay', ...actions].includes(name) ? `/api/${name}` : '/api/other';
         if (url.pathname === '/api/health' && req.method === 'GET') return json(res, 200, { ok: true });
         if (req.method === 'POST') {
           if (req.headers['sec-fetch-site'] === 'cross-site') throw new RequestError(403, 'Cross-site requests are not allowed.');
@@ -113,6 +121,33 @@ export function createApp({ investigations, accessCode = '', secret = randomByte
         if (url.pathname === '/api/text' && req.method === 'GET') {
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
           return res.end(JSON.stringify({ text: text() }));
+        }
+        // A replay is public but keyed: the key is an HMAC of the session id. Every failure looks the same. Never writes.
+        if (url.pathname.startsWith('/api/replay/') && req.method === 'GET') {
+          const notFound = () => json(res, 404, { error: 'Replay not found.' });
+          // Every request counts, before the key is checked, so guessing keys is limited too.
+          const ip = clientAddress(req, trustProxy);
+          const now = Date.now();
+          if (!replayHits.allowed(ip, now)) return json(res, 429, { error: 'Too many requests. Try again in a minute.' });
+          replayHits.add(ip, now);
+          const id = url.pathname.slice('/api/replay/'.length);
+          const key = url.searchParams.get('key');
+          if (!sessionIdPattern.test(id) || !validReplayKey(secret, id, key)) return notFound();
+          const log = readSessionEvents(investigations.paths.sessions, id);
+          if (!log?.length) return notFound();
+          const cacheKey = `${id}:${log.length}`;
+          let body = replayCache.get(cacheKey);
+          if (body === undefined) {
+            const current = investigations.cases.find(c => c.id === log[0].caseId && c.version === log[0].caseVersion);
+            replayStats.built++;
+            const data = buildReplay(log, { viewAt: (prefix, at) => viewAt(prefix, investigations.cases, investigations.config, at), currentHash: current?.contentHash });
+            if (!data) return notFound();
+            body = JSON.stringify(data);
+            replayCache.set(cacheKey, body);
+            while (replayCache.size > 8) replayCache.delete(replayCache.keys().next().value);
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+          return res.end(body);
         }
         const input = req.method === 'POST' ? await readJsonBody(req, 16_384) : {};
         if (url.pathname === '/api/access' && req.method === 'POST') {
@@ -182,7 +217,7 @@ export function createApp({ investigations, accessCode = '', secret = randomByte
             return json(res, 200, view);
           }
           // No saved game: a new one. The game being left is not reset, so its log stays whole.
-          const view = await investigations.mutate(null, 'start', { caseId: input.caseId }, { team: ctxTeam });
+          const view = await investigations.mutate(null, 'start', { caseId: input.caseId, player: input.player }, { team: ctxTeam });
           teams.attach(team.id, view.session.id, view.session.caseId);
           return json(res, 200, view);
         }
@@ -397,6 +432,7 @@ export async function startServer(rawEnv = process.env, { publicDir = resolve(ro
       };
       admin = createAdmin({
         boardUrl: boardUrlOf(env.ARBITER_PUBLIC_URL, server.address()?.port),
+        replayUrl: id => `${boardUrlOf(env.ARBITER_PUBLIC_URL, server.address()?.port).replace(/\?view=board$/, '')}?replay=${id}&key=${replayKey(secret, id)}`,
         trustProxy: adminTrustProxy(env), token: adminAuth.password, secret, monitor, router, investigations, registry, dataDir,
         content, allowedHosts: adminHosts(env), probeMessages,
         readSystem: () => [...systemRing], onSystem,

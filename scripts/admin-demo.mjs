@@ -9,6 +9,7 @@ import { ROLE_IDS } from '../server/roles.mjs';
 import { cases } from '../server/cases/index.mjs';
 import { startMockLlm } from './mock-llm.mjs';
 import { withLegacyEnv } from '../server/env.mjs';
+import { createClient } from '../player/client.mjs';
 
 const settings = withLegacyEnv(process.env).env;
 
@@ -88,31 +89,9 @@ export async function runDemo({ players = 60, rampMs = 60_000, thinkMs: thinkRaw
   const base = running.url;
   const play = async (index) => {
     const tab = randomUUID();
-    const jar = new Map();
-    let view = null;
-    const call = async (method, path, body) => {
-      const t0 = performance.now();
-      let status = 0;
-      try {
-        const res = await fetch(`${base}${path}`, { method, headers: { 'Content-Type': 'application/json', ...(jar.size ? { Cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal });
-        status = res.status;
-        for (const set of res.headers.getSetCookie()) { const [pair] = set.split(';'); const eq = pair.indexOf('='); jar.set(pair.slice(0, eq).trim(), pair.slice(eq + 1)); }
-        const data = res.status === 204 ? null : await res.json().catch(() => null);
-        return { status: res.status, data };
-      } catch { return { status: 0, data: null }; }
-      finally { if (!ctl.signal.aborted) { try { onCall(`${method} ${path}`, status, performance.now() - t0); } catch { /* a report hook never stops a player */ } } }
-    };
-    const act = async (action, extra = {}) => {
-      for (let tries = 0; tries < 8 && !ctl.signal.aborted; tries++) {
-        const s = view?.session;
-        const res = await call('POST', `/api/${action}`, { sessionId: s?.id, revision: s?.revision, ...extra });
-        if (res.status === 200) { view = res.data; return res; }
-        if (res.status === 429 || res.status === 502 || res.status === 503) { await sleep(between(1000, 3000)); continue; }
-        if (res.status === 409 && s) { const fresh = await call('GET', '/api/state'); if (fresh.data) view = fresh.data; continue; }
-        return res;
-      }
-      return { status: 0, data: null };
-    };
+    const client = createClient({ baseUrl: base, signal: ctl.signal, onCall, sleep: () => sleep(between(1000, 3000)) });
+    const call = client.request;
+    const act = client.act;
     const beat = () => call('POST', '/api/heartbeat', { tab });
     await sleep(rampMs ? (rampMs * index) / Math.max(1, players) : 0);
     if (ctl.signal.aborted) return;
@@ -122,10 +101,10 @@ export async function runDemo({ players = 60, rampMs = 60_000, thinkMs: thinkRaw
     let caseNo = index;
     while (!ctl.signal.aborted) {
       const caseId = cases[caseNo++ % cases.length].id;
-      const start = await act(view?.session ? 'reset' : 'start', { caseId });
+      const start = await act(client.view?.session ? 'reset' : 'start', { caseId });
       if (start.status !== 200) { await sleep(2000); continue; }
       await think();
-      for (const character of view?.characters ?? []) {
+      for (const character of client.view?.characters ?? []) {
         await think();
         await act('visit', { location: character.id });
         const n = 2 + Math.floor(Math.random() * 3);
@@ -136,8 +115,8 @@ export async function runDemo({ players = 60, rampMs = 60_000, thinkMs: thinkRaw
       }
       if (ctl.signal.aborted) break;
       await think();
-      const closed = await act('verdict', { roles: pickRoles(view), confidence: Math.round(between(30, 100)) });
-      if (closed?.status === 200 && view?.session?.status === 'closed') { try { onFinish(index); } catch { /* ignore */ } }
+      const closed = await act('verdict', { roles: pickRoles(client.view), confidence: Math.round(between(30, 100)) });
+      if (closed?.status === 200 && client.view?.session?.status === 'closed') { try { onFinish(index); } catch { /* ignore */ } }
       await think();
       if (Math.random() < 0.5) await sleep(between(2000, 8000));
     }

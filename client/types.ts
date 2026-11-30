@@ -27,6 +27,8 @@ export interface Session {
   /** True when the character's latest line has reasoning to inspect. */
   inspectable: Record<CharacterId, boolean>;
   team: { id: string; name: string } | null;
+  /** Name of the model that played this game, when a model did. */
+  player?: string | null;
   /** True for a replay of a solved case: it never scores. */
   practice?: boolean;
   /** Present only when the case has a hidden deadline. */
@@ -66,6 +68,8 @@ export interface BoardCase { id: string; title: string; order: number; total: nu
 export interface LeaderboardRow { rank: number | null; name: string; points: number; played: number; coins: number; you: boolean; cells?: BoardCell[] }
 export interface Leaderboard { startedAt?: number; round?: string | null; cases?: BoardCase[]; teams: LeaderboardRow[] }
 export type Board = Leaderboard;
+
+export type { Beat, Frame, ReplayData, ReplayMeta } from './replay.ts';
 
 // Wave 0 stub shapes for the Castelvento scenery (T2) and world labels (T3). The owning tasks refine them.
 export type Atlas = Record<string, unknown>;
