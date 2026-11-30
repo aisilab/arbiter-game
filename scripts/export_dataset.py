@@ -1,6 +1,6 @@
 """Export one event's game logs as a Hugging Face dataset: one Parquet table (one row per game) + raw JSONL + card.
 
-Usage (from demos/override):
+Usage (from the repository root):
   uv run --with pyarrow --with huggingface_hub scripts/export_dataset.py \
       --event-dir <snapshot>/imadacup-20-11 --out <dir> [--push <org-or-user>/arbiter-imadacup-traces]
 

@@ -1,6 +1,6 @@
-# Deploy The Banana Mystery
+# Deploy Arbiter
 
-There are three ways to deploy the Override demo. The AgentVerse Python simulation is not required for either.
+There are three ways to deploy Arbiter. They need nothing besides Node.js or Docker.
 
 - **[One Mac for a 200-player event](#hosting-200-players-on-a-mac).** The game server, admin page and metrics run on one Mac, reached over a Cloudflare Tunnel or a closed LAN. Use this for a study.
 - **One Docker web service for a small colleague demo.** The [Dockerfile](Dockerfile) builds the browser game and serves it with the Node.js interview API from the same origin. Sections 1–5 use Render; a [local Docker smoke test](#local-docker-smoke-test) checks the container before deployment or on another Docker host.
@@ -10,20 +10,19 @@ There are three ways to deploy the Override demo. The AgentVerse Python simulati
 
 - **Every browser has its own game.** Players do not share or reset each other's case.
 - **Run one instance.** Games live in process memory and are replayed from the logs; multiple replicas would not share them.
-- **Restarts resume games from the logs on the persistent disk.** Sign-ins also survive when `OVERRIDE_SECRET` is set; without it they reset.
+- **Restarts resume games from the logs on the persistent disk.** Sign-ins also survive when `ARBITER_SECRET` is set; without it they reset.
 - **The access code is shared.** It protects the API and session exports; static game assets remain publicly accessible. It does not provide separate participant accounts or an administrator-only export role.
 
 
 ## 1. Prepare the repository
 
-Commit and push the complete `demos/override/` directory to the branch you intend to deploy. The current demo branch is `demo/override`. Include `package-lock.json`, the server and client sources, and all PNG assets under `public/assets/banana/` and `public/assets/tower/`.
+Commit and push the whole repository to the branch you intend to deploy. Include `package-lock.json`, the server and client sources, and all PNG assets under `public/assets/` (one folder for each world: `banana`, `department`, `factory`, `friends`, `renaissance`, `tabletop` and `tower`).
 
 Keep `.env`, `node_modules/`, `dist/`, `data/`, and test outputs out of the commit. The demo's [.gitignore](.gitignore) and [.dockerignore](.dockerignore) cover these generated files and the local environment file.
 
 Optional local validation, from the repository root, with a current Node.js 22 installation or newer:
 
 ```sh
-cd demos/override
 npm ci
 npm test
 npm run build
@@ -33,12 +32,12 @@ For browser verification, use the commands in [README.md](README.md#validate). T
 
 ## 2. Create the Render web service
 
-In Render, create a **Web Service**, connect the AgentVerse repository, and select the branch containing the committed demo. Configure:
+In Render, create a **Web Service**, connect the Arbiter repository, and select the branch containing the committed demo. Configure:
 
 | Setting | Value |
 | --- | --- |
-| Branch | `demo/override`, or the branch you pushed |
-| Root Directory | `demos/override` |
+| Branch | `main`, or the branch you pushed |
+| Root Directory | Leave empty (the repository root) |
 | Language / Runtime | Docker |
 | Dockerfile Path | `./Dockerfile` |
 | Docker Build Context | `.` |
@@ -52,7 +51,7 @@ Choose a paid web service if you need persistent investigation logs: Render's pe
 
 The Docker image does not carry the whole 200-player backend yet:
 
-- `ops/` is not copied into the image. For [several endpoints with failover](README.md#llm-fallback), mount your endpoints file into the container and point `OVERRIDE_ENDPOINTS` at it. Single-endpoint mode works as is.
+- `ops/` is not copied into the image. For [several endpoints with failover](README.md#llm-fallback), mount your endpoints file into the container and point `ARBITER_ENDPOINTS` at it. Single-endpoint mode works as is.
 - `scripts/` is not copied into the image. Run the preflight check from a checkout.
 - The admin listener binds 127.0.0.1 inside the container, so it cannot be reached from outside. `GET /api/health` returns `{"ok":true}` and also works as the health check path.
 
@@ -63,21 +62,21 @@ Set these in the service's environment settings. Replace the angle-bracket place
 ```dotenv
 HOST=0.0.0.0
 PORT=3001
-OVERRIDE_DATA_DIR=/app/data
-OVERRIDE_ACCESS_CODE=<strong shared demo password>
+ARBITER_DATA_DIR=/app/data
+ARBITER_ACCESS_CODE=<strong shared demo password>
 
-OVERRIDE_LLM_BASE_URL=https://ai.cloud.sdu.dk/v1
-OVERRIDE_LLM_MODEL=zai-org/GLM-5.3-Flash
-OVERRIDE_LLM_REASONING_EFFORT=low
-OVERRIDE_LLM_API_KEY=<your model API key>
+ARBITER_LLM_BASE_URL=https://ai.cloud.sdu.dk/v1
+ARBITER_LLM_MODEL=zai-org/GLM-5.3-Flash
+ARBITER_LLM_REASONING_EFFORT=low
+ARBITER_LLM_API_KEY=<your model API key>
 
-OVERRIDE_LLM_MAX_COMPLETION_TOKENS=2048
-OVERRIDE_LLM_TIMEOUT_MS=60000
+ARBITER_LLM_MAX_COMPLETION_TOKENS=2048
+ARBITER_LLM_TIMEOUT_MS=60000
 ```
 
 The SDU endpoint and model above match the demo's existing configuration. The deployed server must have network access to that endpoint, and its API key must have permission to use the model. Another HTTPS endpoint can be used if it implements OpenAI-compatible `POST /chat/completions`. The base URL includes `/v1`, but not `/chat/completions`.
 
-For **scripted rehearsal**, leave both `OVERRIDE_LLM_API_KEY` and `OVERRIDE_LLM_MODEL` empty or unset. Setting only one prevents startup. Keep the access code configured if the shared case and exports should require a password. An empty access code leaves the API open.
+For **scripted rehearsal**, leave both `ARBITER_LLM_API_KEY` and `ARBITER_LLM_MODEL` empty or unset. Setting only one prevents startup. Keep the access code configured if the shared case and exports should require a password. An empty access code leaves the API open.
 
 The token budget includes model reasoning tokens. A truncated answer is retried once at up to twice the initial budget, capped at 8,192 tokens; both attempts share the configured timeout. Live errors are shown to the player rather than replaced with scripted answers.
 
@@ -85,7 +84,7 @@ The production image receives settings through environment variables. It does no
 
 ## 4. Attach persistent storage
 
-Add a persistent disk with mount path **`/app/data`**, matching `OVERRIDE_DATA_DIR`. Choose a size suitable for the expected number of text logs.
+Add a persistent disk with mount path **`/app/data`**, matching `ARBITER_DATA_DIR`. Choose a size suitable for the expected number of text logs.
 
 Only files under that mount path persist across deploys and restarts. Without a disk, logs written to the container filesystem are temporary. A Render disk is attached to one instance and prevents zero-downtime deployments, so deploy between investigators. See [disk limitations](https://render.com/docs/disks#disk-limitations-and-considerations).
 
@@ -124,19 +123,19 @@ Deploy updates between players. Push the new source and assets to the configured
 
 Record the Git commit associated with a working release. To roll back, redeploy that known-good commit using the hosting platform. Recheck the environment settings and disk attachment, then repeat the smoke test. Rolling back the application does not restore an unfinished session or revert its log files.
 
-Logs are stored as `/app/data/live/sessions/<session-id>.jsonl`, where `live` is the value of `OVERRIDE_ENV` (see [Running several events](#running-several-events), and the README's research records for the record fields). **Export session** downloads the current session only; older sessions remain on disk after reset. Copy older logs through the host's supported file-access or backup tools. Keep backups before deleting a service or disk. Logs contain submitted questions, answers, and verdicts.
+Logs are stored as `/app/data/live/sessions/<session-id>.jsonl`, where `live` is the value of `ARBITER_ENV` (see [Running several events](#running-several-events), and the README's research records for the record fields). **Export session** downloads the current session only; older sessions remain on disk after reset. Copy older logs through the host's supported file-access or backup tools. Keep backups before deleting a service or disk. Logs contain submitted questions, answers, and verdicts.
 
-Restarting the service preserves files on the mounted disk. Games resume from their logs; players must sign in again unless `OVERRIDE_SECRET` is set.
+Restarting the service preserves files on the mounted disk. Games resume from their logs; players must sign in again unless `ARBITER_SECRET` is set.
 
 ## Running several events
 
-Give each event its own data folder. Set `OVERRIDE_ENV` to the event name before the server starts:
+Give each event its own data folder. Set `ARBITER_ENV` to the event name before the server starts:
 
 ```dotenv
-OVERRIDE_ENV=imada-cup-2026
+ARBITER_ENV=imada-cup-2026
 ```
 
-All records for that event are then written under `<OVERRIDE_DATA_DIR>/<OVERRIDE_ENV>/`. Without the variable the folder is `live`.
+All records for that event are then written under `<ARBITER_DATA_DIR>/<ARBITER_ENV>/`. Without the variable the folder is `live`.
 
 ```text
 /app/data/imada-cup-2026/
@@ -163,7 +162,7 @@ What a new name changes:
 
 What a new name does not change:
 
-- Text edits published on the admin page. They are in the content folder (`OVERRIDE_CONTENT_DIR`), not in the event folder, so they carry over to the next event.
+- Text edits published on the admin page. They are in the content folder (`ARBITER_CONTENT_DIR`), not in the event folder, so they carry over to the next event.
 - Games from earlier events. Their folders stay on the disk untouched. To return to one, set its name again.
 
 For several rounds inside one event, keep the same name and use the round control on the admin page.
@@ -171,46 +170,46 @@ For several rounds inside one event, keep the same name and use the round contro
 After each event, copy the event folder off the server. It is the complete record of the event.
 
 ```sh
-docker compose cp override:/app/data/imada-cup-2026 ./backup/imada-cup-2026
+docker compose cp arbiter:/app/data/imada-cup-2026 ./backup/imada-cup-2026
 ```
 
 Without Docker, copy `data/imada-cup-2026/` from the app directory. The files contain questions, answers, model reasoning and verdicts; treat them as research data.
 
-Two events at the same time need two servers, each with its own `OVERRIDE_ENV`, its own ports and its own content folder.
+Two events at the same time need two servers, each with its own `ARBITER_ENV`, its own ports and its own content folder.
 
 ## Local Docker smoke test
 
-Run these commands from `demos/override/`. Docker must be installed and running. Keep an existing `.env`; copy the example only if the file does not exist, then edit its values for the intended mode.
+Run these commands from the repository root. Docker must be installed and running. Keep an existing `.env`; copy the example only if the file does not exist, then edit its values for the intended mode.
 
 ```sh
 test -f .env || cp .env.example .env
-docker build -t agentverse-override .
-docker run --detach --name override-demo --restart unless-stopped \
-  --publish 127.0.0.1:3002:3001 \
+docker build -t arbiter-game .
+docker run --detach --name arbiter-demo --restart unless-stopped \
+  --publish 127.0.0.1:3010:3001 \
   --env-file .env \
   --env HOST=0.0.0.0 \
   --env PORT=3001 \
-  --env OVERRIDE_DATA_DIR=/app/data \
-  --mount type=volume,source=override-data,target=/app/data \
+  --env ARBITER_DATA_DIR=/app/data \
+  --mount type=volume,source=arbiter-data,target=/app/data \
   --mount type=bind,source="$(pwd)/content",target=/app/content \
-  agentverse-override
+  arbiter-game
 ```
 
-Open [http://127.0.0.1:3002](http://127.0.0.1:3002). Port 3002 avoids the demo's usual local development port, 3001. The explicit overrides also prevent the local `.env` values for `HOST` and the data directory from breaking container access or persistence.
+Open [http://127.0.0.1:3010](http://127.0.0.1:3010). Port 3010 avoids the usual local development ports, 3001 (game) and 3002 (admin page). The explicit overrides also prevent the local `.env` values for `HOST` and the data directory from breaking container access or persistence.
 
 ```sh
-docker logs --tail 50 override-demo
-curl --fail --silent --show-error http://127.0.0.1:3002/api/access
+docker logs --tail 50 arbiter-demo
+curl --fail --silent --show-error http://127.0.0.1:3010/api/access
 ```
 
 Stop the smoke-test container when finished:
 
 ```sh
-docker stop override-demo
-docker rm override-demo
+docker stop arbiter-demo
+docker rm arbiter-demo
 ```
 
-These commands preserve the named `override-data` volume. Reuse it for subsequent runs to keep the logs. If a container with this name already exists, stop and remove that specific container before repeating `docker run`.
+These commands preserve the named `arbiter-data` volume. Reuse it for subsequent runs to keep the logs. If a container with this name already exists, stop and remove that specific container before repeating `docker run`.
 
 For a VPS deployment, place an HTTPS reverse proxy in front of the loopback-bound port. Forward the original HTTPS scheme so the application marks its login cookie secure. Allow enough response time for the configured model deadline; a 90-second proxy response timeout accommodates the default 60-second model timeout.
 
@@ -224,8 +223,8 @@ The compose file and the admin text editor must be on GitHub, or a fresh clone w
 
 ```sh
 git status -sb                                   # main must not be "ahead" of origin
-git ls-files demos/override/docker-compose.yml   # must print the path
-git grep -n OVERRIDE_ADMIN_HOST -- demos/override/server/index.mjs   # must print a match
+git ls-files docker-compose.yml   # must print the path
+git grep -n ARBITER_ADMIN_HOST -- server/index.mjs   # must print a match
 ```
 
 If any check fails, commit and push first.
@@ -233,18 +232,18 @@ If any check fails, commit and push first.
 ### On the deploy machine
 
 ```sh
-git clone <repository url> AgentVerse
-cd AgentVerse/demos/override
+git clone <repository url> arbiter-game
+cd arbiter-game
 git checkout <branch>        # the branch the text edits belong on
 cp .env.example .env
 ```
 
 Edit `.env`. It is not in git, and `docker compose` refuses to start without it.
 
-- `OVERRIDE_ADMIN_PASSWORD` is required. Without it there is no admin page and nobody can edit text.
-- `OVERRIDE_SECRET` keeps sign-ins across restarts (`openssl rand -hex 32`).
-- `OVERRIDE_ACCESS_CODE` and the model endpoint settings are needed for a real event. With only the password set, the game answers from the rehearsal scripts.
-- Leave `HOST`, `PORT`, `OVERRIDE_ADMIN_HOST`, `OVERRIDE_ADMIN_PORT`, `OVERRIDE_DATA_DIR` and `OVERRIDE_CONTENT_DIR` alone: the compose file sets them.
+- `ARBITER_ADMIN_PASSWORD` is required. Without it there is no admin page and nobody can edit text.
+- `ARBITER_SECRET` keeps sign-ins across restarts (`openssl rand -hex 32`).
+- `ARBITER_ACCESS_CODE` and the model endpoint settings are needed for a real event. With only the password set, the game answers from the rehearsal scripts.
+- Leave `HOST`, `PORT`, `ARBITER_ADMIN_HOST`, `ARBITER_ADMIN_PORT`, `ARBITER_DATA_DIR` and `ARBITER_CONTENT_DIR` alone: the compose file sets them.
 
 Start it:
 
@@ -267,15 +266,15 @@ Do this once after each deploy. Open the admin page, open the editor, change one
 git status --short content
 ```
 
-It must list `content/game.json` or a file under `content/cases/`. Restore the authored text from History if the edit was only a test; the file then disappears. If nothing is listed, the `content` mount is missing: start the container with `docker compose`, from `demos/override/`. On a Linux host the container writes as uid 1000, so `content/` must be writable by that user.
+It must list `content/game.json` or a file under `content/cases/`. Restore the authored text from History if the edit was only a test; the file then disappears. If nothing is listed, the `content` mount is missing: start the container with `docker compose`, from ``. On a Linux host the container writes as uid 1000, so `content/` must be writable by that user.
 
 ### Save the edits to git
 
 The server never runs git. When the editors are done, on the deploy machine:
 
 ```sh
-git diff demos/override/content
-git add demos/override/content
+git diff content
+git add content
 git commit -m "Content edits"
 git push
 ```
@@ -286,20 +285,45 @@ Edits apply to new games only; a running game keeps the text it started with. A 
 
 ```sh
 git pull && docker compose up --build -d   # update; commit or stash content edits first
-docker compose down                        # stop; the logs in the override-data volume and the content files stay
+docker compose down                        # stop; the logs in the arbiter-data volume and the content files stay
 ```
 
 ## Troubleshooting
 
 | Symptom | Check |
 | --- | --- |
-| Docker build cannot find `package.json`, `client`, or `public` | Set the root directory to `demos/override`, Dockerfile path to `./Dockerfile`, and build context to `.`. Include all demo sources and assets in the pushed commit. |
+| Docker build cannot find `package.json`, `client`, or `public` | Leave the root directory empty, set the Dockerfile path to `./Dockerfile`, and build context to `.`. Include all demo sources and assets in the pushed commit. |
 | Service starts but the URL is unavailable | Bind to `HOST=0.0.0.0` inside the container and use the configured `PORT`. Check the deployment logs and `/api/access`. |
-| First case fails to save, or logs disappear after deployment | Match the disk mount and `OVERRIDE_DATA_DIR` to `/app/data`; verify that the `node` user can write there. |
+| First case fails to save, or logs disappear after deployment | Match the disk mount and `ARBITER_DATA_DIR` to `/app/data`; verify that the `node` user can write there. |
 | Startup reports missing model configuration | Set both the model and API key for live mode, or leave both empty for rehearsal. |
 | UI shows scripted rehearsal unexpectedly | Check that both live-mode variables were saved and the service restarted. |
 | Interviews fail with credential, rate-limit, or timeout errors | Check the provider-specific message, key permissions, endpoint reachability, and configured model. The health endpoint alone does not validate these. |
 | Changes or new sprites do not appear | Confirm the intended commit was deployed, PNGs under `public/` were committed, and reload the page to load the new browser bundle. |
+
+## Production with compose.shipyard.yml
+
+The event server runs [compose.shipyard.yml](compose.shipyard.yml). The shipyard `services-stack.yml` includes it, so its path there must be `.../compose.shipyard.yml` (the file sits at the repository root). The service is `imadacup`, with the data volume `imadacup-data`, and Traefik serves the game and the admin page on two hostnames. Its `env_file` is the `.env` at the repository root. Three models (GLM-5.3-Flash, DeepSeek, then the self-hosted one) come from [ops/endpoints.shipyard.json](ops/endpoints.shipyard.json).
+
+To update the server:
+
+```sh
+git pull
+docker compose -f compose.shipyard.yml up --build -d   # or rebuild the service from the shipyard stack
+```
+
+Admin text edits are written to `content/` in this checkout. Commit and push them before you pull.
+
+## Old setting names and the old Docker volume
+
+Settings were called `OVERRIDE_*` before the product was named Arbiter. The server still accepts the old names, so an existing `.env` keeps working. It copies each `OVERRIDE_X` to `ARBITER_X` when `ARBITER_X` is not set, and it prints one warning at start that lists the old names in use. If both names are set with different values, the `ARBITER_*` value wins and the warning names the setting. An empty `ARBITER_X=` also stops the old name. Rename the settings when you can.
+
+The cookies and browser storage keys changed too, and they have no fallback. After the first start on this version each player enters the access code again and each admin enters the password again.
+
+`docker-compose.yml` now uses the project name `arbiter`, so its data volume is `arbiter_arbiter-data`. To carry the logs from an older volume named `override_override-data`, run this once while the game is stopped:
+
+```sh
+docker run --rm -v override_override-data:/from -v arbiter_arbiter-data:/to alpine cp -a /from/. /to/
+```
 
 ## Hosting 200 players on a Mac
 
@@ -307,11 +331,10 @@ The game server runs straight from a checkout with `npm start`, without Docker. 
 
 ### 1. Install and check
 
-On the host Mac, with Node.js 22.6 or newer, from the repository root on `demo/override`:
+On the host Mac, with Node.js 22.6 or newer, from the repository root on `main`:
 
 ```sh
-git pull origin demo/override
-cd demos/override
+git pull origin main
 npm ci
 npm test
 npm run build
@@ -321,30 +344,30 @@ npm run build
 
 ### 2. Configure `.env`
 
-`npm start` reads `demos/override/.env`. Start from the example with `cp .env.example .env`, then set:
+`npm start` reads `.env`. Start from the example with `cp .env.example .env`, then set:
 
 ```dotenv
 NODE_ENV=production
-OVERRIDE_ACCESS_CODE=<shared player password>
-OVERRIDE_SECRET=<output of: openssl rand -hex 32>
-OVERRIDE_ADMIN_PASSWORD=<output of: openssl rand -hex 32>
-OVERRIDE_APP_COMMIT=<output of: git rev-parse --short HEAD>
+ARBITER_ACCESS_CODE=<shared player password>
+ARBITER_SECRET=<output of: openssl rand -hex 32>
+ARBITER_ADMIN_PASSWORD=<output of: openssl rand -hex 32>
+ARBITER_APP_COMMIT=<output of: git rev-parse --short HEAD>
 HOST=127.0.0.1
-OVERRIDE_TRUST_PROXY=1
+ARBITER_TRUST_PROXY=1
 ```
 
-- `NODE_ENV=production` keeps draft cases hidden, whatever `OVERRIDE_DEV_TOOLS` says.
-- `OVERRIDE_SECRET` keeps sign-ins valid across restarts. Without it, every restart signs all players out.
-- `OVERRIDE_ADMIN_PASSWORD` starts the admin listener on `127.0.0.1:3002`. Without it, there is no admin page and no `/metrics`. The old name `OVERRIDE_ADMIN_TOKEN` still works but prints a warning.
-- `HOST=127.0.0.1` with `OVERRIDE_TRUST_PROXY=1` is for a Cloudflare Tunnel: the login limiter then sees each player's own address. On a closed LAN, set `HOST=0.0.0.0` and leave `OVERRIDE_TRUST_PROXY` empty.
-- `OVERRIDE_ADMIN_TRUST_PROXY=1` (default off) makes the admin port trust `CF-Connecting-IP`, `X-Forwarded-For` and `X-Forwarded-Proto`. Set it only when the admin port sits behind a proxy that overwrites those headers (for example a Cloudflare Access hostname), never for the SSH forward or Tailscale: otherwise anyone who reaches the port can rotate the header and dodge the sign-in limits. `OVERRIDE_TRUST_PROXY` does not affect the admin port.
-- `OVERRIDE_PUBLIC_URL` (optional) is the public address of the game, for example `https://override.example.org`. The command centre uses it for its big-screen link (`/?view=board`).
-- `OVERRIDE_APP_COMMIT` is recorded in every `session_started`. Update it after each pull.
+- `NODE_ENV=production` keeps draft cases hidden, whatever `ARBITER_DEV_TOOLS` says.
+- `ARBITER_SECRET` keeps sign-ins valid across restarts. Without it, every restart signs all players out.
+- `ARBITER_ADMIN_PASSWORD` starts the admin listener on `127.0.0.1:3002`. Without it, there is no admin page and no `/metrics`. The old name `ARBITER_ADMIN_TOKEN` still works but prints a warning.
+- `HOST=127.0.0.1` with `ARBITER_TRUST_PROXY=1` is for a Cloudflare Tunnel: the login limiter then sees each player's own address. On a closed LAN, set `HOST=0.0.0.0` and leave `ARBITER_TRUST_PROXY` empty.
+- `ARBITER_ADMIN_TRUST_PROXY=1` (default off) makes the admin port trust `CF-Connecting-IP`, `X-Forwarded-For` and `X-Forwarded-Proto`. Set it only when the admin port sits behind a proxy that overwrites those headers (for example a Cloudflare Access hostname), never for the SSH forward or Tailscale: otherwise anyone who reaches the port can rotate the header and dodge the sign-in limits. `ARBITER_TRUST_PROXY` does not affect the admin port.
+- `ARBITER_PUBLIC_URL` (optional) is the public address of the game, for example `https://arbiter.example.org`. The command centre uses it for its big-screen link (`/?view=board`).
+- `ARBITER_APP_COMMIT` is recorded in every `session_started`. Update it after each pull.
 
 For the model, choose one:
 
-- **One endpoint:** set `OVERRIDE_LLM_BASE_URL`, `OVERRIDE_LLM_API_KEY` and `OVERRIDE_LLM_MODEL`, as in [section 3](#3-configure-environment-variables).
-- **Failover across several endpoints:** copy `ops/endpoints.example.json` to `ops/endpoints.json` and replace the example URLs and models. Then set `OVERRIDE_ENDPOINTS=ops/endpoints.json` and one `OVERRIDE_ENDPOINT_<X>_KEY` for each `keyEnv` in the file. The file holds no keys. When `OVERRIDE_ENDPOINTS` is set, the single-endpoint variables are ignored. See [LLM fallback](README.md#llm-fallback).
+- **One endpoint:** set `ARBITER_LLM_BASE_URL`, `ARBITER_LLM_API_KEY` and `ARBITER_LLM_MODEL`, as in [section 3](#3-configure-environment-variables).
+- **Failover across several endpoints:** copy `ops/endpoints.example.json` to `ops/endpoints.json` and replace the example URLs and models. Then set `ARBITER_ENDPOINTS=ops/endpoints.json` and one `ARBITER_ENDPOINT_<X>_KEY` for each `keyEnv` in the file. The file holds no keys. When `ARBITER_ENDPOINTS` is set, the single-endpoint variables are ignored. See [LLM fallback](README.md#llm-fallback).
 
 ### 3. Prepare the machine
 
@@ -357,7 +380,7 @@ For the model, choose one:
 
 - `npm run loadtest` plays 200 simulated players against a mock model, including endpoint failures and a server restart. All scenarios must pass.
 - `node --env-file-if-exists=.env scripts/preflight.mjs --capacity --out preflight.json` sends real questions to each configured endpoint, measures capacity in steps, and checks the connection queue limit. It exits with code 2 when the limit is below 1024. Review the report.
-- Do a full test session with `OVERRIDE_ENV=rehearsal`, so it is logged under `data/rehearsal/` instead of `data/live/`. `OVERRIDE_ENV` only chooses the data folder: interviews stay live while the model keys are set. For scripted answers, leave the model variables empty.
+- Do a full test session with `ARBITER_ENV=rehearsal`, so it is logged under `data/rehearsal/` instead of `data/live/`. `ARBITER_ENV` only chooses the data folder: interviews stay live while the model keys are set. For scripted answers, leave the model variables empty.
 - Test the backup target (a manual copy of `data/`).
 
 ### 5. Start and expose
@@ -366,7 +389,7 @@ For the model, choose one:
 npm start
 ```
 
-The startup line names the interview mode and both listeners, for example `The Banana Mystery: http://127.0.0.1:3001 · live interviews · admin http://127.0.0.1:3002`. A warning about `OVERRIDE_SECRET` means sign-ins will not survive a restart.
+The startup line names the interview mode and both listeners, for example `The Banana Mystery: http://127.0.0.1:3001 · live interviews · admin http://127.0.0.1:3002`. A warning about `ARBITER_SECRET` means sign-ins will not survive a restart.
 
 - **Over the internet:** run a named Cloudflare Tunnel (`cloudflared`) to `http://localhost:3001` only. Cloudflare's 100 s proxy timeout exceeds the 60 s LLM deadline.
 - **On a closed LAN:** give players a fixed address or `.local` name, and check that the Wi-Fi does not isolate clients.
@@ -377,9 +400,9 @@ From a machine outside, `curl --fail https://<your-host>/api/health` must return
 
 The admin page is `http://127.0.0.1:3002/admin`; sign in with the admin password. From another machine, open an SSH tunnel first with `ssh -L 3002:127.0.0.1:3002 user@mac`. Never expose the admin port through the Cloudflare Tunnel. The page is the command centre, with a failover banner and a big-screen link: players, tiles, message log, funnel and rounds (see [README](README.md#the-command-centre)). Prometheus scrapes `/metrics` on the same port with the password ([ops/prometheus.yml](ops/prometheus.yml)).
 
-Everyone who edits text uses the same admin page and the same password. Open `http://127.0.0.1:3002/admin`, sign in once, then open the editor from the page. The admin port is never on the public (player) tunnel. Reach it either over the same SSH forward as the operator (`ssh -L 3002:127.0.0.1:3002 user@mac`), or over Tailscale, or over a separate hostname that an identity policy protects (for example Cloudflare Access requiring a login) and that points at `http://127.0.0.1:3002`. In the last case set `OVERRIDE_ADMIN_HOSTS=<that hostname>` so the listener accepts the `Host` header. There are no maker tokens any more. See [README](README.md#editing-text-from-the-admin-page).
+Everyone who edits text uses the same admin page and the same password. Open `http://127.0.0.1:3002/admin`, sign in once, then open the editor from the page. The admin port is never on the public (player) tunnel. Reach it either over the same SSH forward as the operator (`ssh -L 3002:127.0.0.1:3002 user@mac`), or over Tailscale, or over a separate hostname that an identity policy protects (for example Cloudflare Access requiring a login) and that points at `http://127.0.0.1:3002`. In the last case set `ARBITER_ADMIN_HOSTS=<that hostname>` so the listener accepts the `Host` header. There are no maker tokens any more. See [README](README.md#editing-text-from-the-admin-page).
 
-Edits are saved as JSON files in `content/`. With Docker, run `docker compose up --build -d` from `demos/override/`: [docker-compose.yml](docker-compose.yml) mounts `content/` from the checkout, so every published edit shows up in `git status` on the host, and it opens the admin page on `http://127.0.0.1:3002/admin`. A plain `docker run` needs the `content` bind mount for the edits and `OVERRIDE_ADMIN_HOST=0.0.0.0` plus a loopback port mapping for the admin page. After the event, commit them from the event machine: `git diff demos/override/content`, then `git add`, `git commit` and `git push`. The server never runs git.
+Edits are saved as JSON files in `content/`. With Docker, run `docker compose up --build -d` from the repository root: [docker-compose.yml](docker-compose.yml) mounts `content/` from the checkout, so every published edit shows up in `git status` on the host, and it opens the admin page on `http://127.0.0.1:3002/admin`. A plain `docker run` needs the `content` bind mount for the edits and `ARBITER_ADMIN_HOST=0.0.0.0` plus a loopback port mapping for the admin page. After the event, commit them from the event machine: `git diff content`, then `git add`, `git commit` and `git push`. The server never runs git.
 
 One hour before:
 - Start the server and confirm `/admin/health` is green.

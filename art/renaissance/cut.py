@@ -1,6 +1,6 @@
 """Cut the renaissance sprite sheets into game assets and copy the market-square backdrop.
 
-Run from demos/override:
+Run from the repository root:
   python3 -I art/renaissance/cut.py --src /Users/williambrach/Developer/arbiter/assets/renaissance-characters-v1 \
       --backdrop /Users/williambrach/Developer/arbiter/assets/renaissance-background-v1/market-square.png
 --characters-only re-cuts the cast alone. Ottavio has his own conversation sheet (art request R2) and is cut alone:

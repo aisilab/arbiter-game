@@ -2,7 +2,7 @@ The game artwork has two different problems: generated frames change character
 proportions, and standing fallback legs are visible beside seated characters.
 
 In the friends-level worktree, the fixes are in:
-/Users/williambrach/Developer/AgentVerse/.superlite/worktrees/friends-level/demos/override
+the repository root
 
 Read client/roundtable-motion.ts, client/roundtable.ts and
 client/roundtable-layout.ts. Natural motion holds one registered body frame per

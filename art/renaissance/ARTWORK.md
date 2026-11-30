@@ -51,7 +51,7 @@ window at (40, 4) of the listening frame (`client/renaissance.css`).
 Buildings only in y 0..330: apothecary (door x 120..240), clockmaker (door x 380..480), palazzo arches x 600..940 (sundial line on steps), guarded gateway x 1220..1360. Cobbles y 330..1024. Well only x 40..200, y 520..700. Bench and two crates only x 1300..1500, y 560..740.
 
 ## Re-run
-From `demos/override`: `python3 -I art/renaissance/cut.py --src /Users/williambrach/Developer/arbiter/assets/renaissance-characters-v1`
+From the repository root: `python3 -I art/renaissance/cut.py --src <arbiter asset repository>/renaissance-characters-v1`
 (needs Pillow and numpy; `--characters-only` leaves the square and the prop icons alone).
 Ottavio alone: `python3 -I art/renaissance/cut.py --wizard /Users/williambrach/Developer/arbiter/assets/motion-v1/renaissance/wizard-conversation.png`;
 add `--check` to verify the shipped frames are a fresh cut without writing anything (`tests/wizard-art.test.mjs` runs it).

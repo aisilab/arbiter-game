@@ -1,19 +1,18 @@
-# The Override
+# Arbiter
 
-A short detective game for AgentVerse: **The Banana Mystery**. The keeper said to wait for the bell, but the picnic bananas went missing. Four monkeys (Momo, Pip, Nori and Kiki) wait in a small jungle clearing; other cases include a roundtable of friends, a factory floor, After Hours (`department-murder`), a murder in a university department, and A Word Out of Time (`renaissance-traveler`), a hunt for a time traveller hiding in a 1489 Tuscan town. That makes five cases. Each game deals the characters into the case's parts at random, so a job label such as “The planner” moves between characters from game to game. Ask each character a quick question, then pick a role for each of them. Clues were removed on 2026-10-29: a game is the briefing, the interviews, a verdict, and a debrief. The live cases are `banana-mystery`, `tower-echo-bell`, `friends-roundtable`, `factory-escape`, `department-murder` and `renaissance-traveler`, prompted as `interview-v5`. Kiki is a recoloured monkey until real art exists.
+A short detective game: **The Banana Mystery**. The keeper said to leave the basket on the shared table, but someone moved it behind the picnic blanket and the bananas went missing. Four monkeys (Momo, Pip, Nori and Kiki) wait in a small jungle clearing; other cases include a roundtable of friends, a factory floor, After Hours (`department-murder`), a murder in a university department, and A Word Out of Time (`renaissance-traveler`), a hunt for a time traveller hiding in a 1489 Tuscan town. That makes five cases. Each game deals the characters into the case's parts at random, so a job label such as “The planner” moves between characters from game to game. Ask each character a quick question, then pick a role for each of them. Clues were removed on 2026-10-29: a game is the briefing, the interviews, a verdict, and a debrief. The live cases are `banana-mystery`, `friends-roundtable`, `factory-escape`, `department-murder` and `renaissance-traveler`, prompted as `interview-v6`. Kiki is a recoloured monkey until real art exists.
 
-The UI is a full-screen world with a HUD on top of it: a top bar, a left rail with the cast and the Arbiter tools, and dialogue, verdict and debrief panels over the world. The design source is the artifact "The Override · UI redesign". A rival Arbiter is deliberately not built, because no code plays the cases.
+The UI is a full-screen world with a HUD on top of it: a top bar, a left rail with the cast and the Arbiter tools, and dialogue, verdict and debrief panels over the world. The design source is the artifact "Arbiter · UI redesign". A rival Arbiter is deliberately not built, because no code plays the cases.
 
 The fast path needs one one-click interview question per character and one role pick for each. Answers are prompted to stay around 15–40 words. Confidence has three choices; a written explanation is optional. Free-text follow-ups remain available.
 
-Every browser gets its own independent game (an HttpOnly `override_session` cookie), so about 200 people can play at once on one server, and a game resumes after a page reload or a server restart. Choose a case on the intro screen, or open `?case=<id>` to go straight to one.
+Every browser gets its own independent game (an HttpOnly `arbiter_session` cookie), so about 200 people can play at once on one server, and a game resumes after a page reload or a server restart. Choose a case on the intro screen, or open `?case=<id>` to go straight to one.
 
 ## Run locally
 
-Requires Node.js 22.6+ and npm. This project runs independently of the original Python simulation and UI.
+Requires Node.js 22.6+ and npm. This repository started as a fork of AgentVerse and contains no upstream code.
 
 ```sh
-cd demos/override
 npm ci
 cp .env.example .env
 npm run dev
@@ -35,17 +34,17 @@ Open <http://127.0.0.1:3001>.
 Put the endpoint, key, and model in the ignored `.env` file. The endpoint must implement OpenAI-compatible `POST /chat/completions`; the base URL includes `/v1` but not `/chat/completions`.
 
 ```dotenv
-OVERRIDE_LLM_BASE_URL=https://ai.cloud.sdu.dk/v1
-OVERRIDE_LLM_API_KEY=your-key
-OVERRIDE_LLM_MODEL=zai-org/GLM-5.3-Flash
-OVERRIDE_LLM_REASONING_EFFORT=low
+ARBITER_LLM_BASE_URL=https://ai.cloud.sdu.dk/v1
+ARBITER_LLM_API_KEY=your-key
+ARBITER_LLM_MODEL=zai-org/GLM-5.3-Flash
+ARBITER_LLM_REASONING_EFFORT=low
 ```
 
-`OVERRIDE_LLM_REASONING_EFFORT` is sent as `reasoning_effort` and defaults to `low` when unset or empty; set it to `none` for a model that does not accept the field. Do not leave the field off for GLM 5.3 Flash on the SDU endpoint: without it the provider uses `max`, the model can spend the whole token budget thinking, and the line fails or times out. GLM 5.3 Flash takes `low` and `high` and answers `400 Unsupported reasoning effort` to `medium`, which fails every interview. `low` keeps reasoning to a few words, and once a conversation is under way the model often skips it: measured on interview lines on 2026-10-30, `low` returned reasoning on 0 of 24 lines, `high` on 18 of 24, and empty on 12 of 12, with answers about 2.5 times slower. When a line has no reasoning, Inspect stays available and tells the player the character did not think; that costs no coins and no charge. In an endpoints file the field is `reasoningEffort`; it also defaults to `low`, and `null` or `"none"` sends nothing.
+`ARBITER_LLM_REASONING_EFFORT` is sent as `reasoning_effort` and defaults to `low` when unset or empty; set it to `none` for a model that does not accept the field. Do not leave the field off for GLM 5.3 Flash on the SDU endpoint: without it the provider uses `max`, the model can spend the whole token budget thinking, and the line fails or times out. GLM 5.3 Flash takes `low` and `high` and answers `400 Unsupported reasoning effort` to `medium`, which fails every interview. `low` keeps reasoning to a few words, and once a conversation is under way the model often skips it: measured on interview lines on 2026-10-30, `low` returned reasoning on 0 of 24 lines, `high` on 18 of 24, and empty on 12 of 12, with answers about 2.5 times slower. When a line has no reasoning, Inspect stays available and tells the player the character did not think; that costs no coins and no charge. In an endpoints file the field is `reasoningEffort`; it also defaults to `low`, and `null` or `"none"` sends nothing.
 
-Restart the server after changing configuration. Credentials remain on the server and are excluded from the browser bundle, exports, Git, and Docker build context. The server uses native `fetch`; no OpenAI SDK or AgentVerse Python dependencies are required.
+Restart the server after changing configuration. Credentials remain on the server and are excluded from the browser bundle, exports, Git, and Docker build context. The server uses native `fetch`; no OpenAI SDK is required.
 
-`OVERRIDE_LLM_MAX_COMPLETION_TOKENS` defaults to 2,048. This includes internal reasoning tokens, not just the visible answer. A response cut off by that limit is retried once with twice the budget (up to 8,192); partial answers and reasoning-only responses are never shown as testimony. `OVERRIDE_LLM_TIMEOUT_MS` defaults to 60,000 and bounds all attempts together. Authentication, rate-limit, timeout, and response-limit failures have distinct player-facing messages and log reasons.
+`ARBITER_LLM_MAX_COMPLETION_TOKENS` defaults to 2,048. This includes internal reasoning tokens, not just the visible answer. A response cut off by that limit is retried once with twice the budget (up to 8,192); partial answers and reasoning-only responses are never shown as testimony. `ARBITER_LLM_TIMEOUT_MS` defaults to 60,000 and bounds all attempts together. Authentication, rate-limit, timeout, and response-limit failures have distinct player-facing messages and log reasons.
 
 With both key and model empty, interviews use a visibly labeled **scripted rehearsal** mode. This is useful for testing the full flow without a model. In live mode, provider failures are shown to the player and logged; the server never silently substitutes a scripted answer. Questions can be retried without losing the draft.
 
@@ -53,11 +52,11 @@ The game is English only: the UI is written in English, and the prompt tells cha
 
 Each live request includes that character’s knowledge and that character’s previous questions and answers. Characters do not receive each other’s interview histories. The incident, knowledge, and hidden explanation are authored on the server; model outputs are fallible testimony, not changes to the ground truth. Prompt instructions limit invented facts and prompt injection, but cannot guarantee that a model will follow them. Validate live behavior before collecting research data.
 
-Provider reasoning (`reasoning_content` or `reasoning`) is kept only in server memory, for each character’s last line. It is shown only when a team pays to inspect it, and it is never written to traces. After a restart it is gone; inspecting then says the character did not think, and nothing is spent. Thread lines use their own prompt (`thread-v5`), which gives the speaker their own knowledge, the thread so far and their own chat with the player (`privateChat`). No other character's chat is ever in the request.
+Provider reasoning (`reasoning_content` or `reasoning`) is kept only in server memory, for each character’s last line. It is shown only when a team pays to inspect it, and it is never written to traces. After a restart it is gone; inspecting then says the character did not think, and nothing is spent. Thread lines use their own prompt (`thread-v7`), which gives the speaker their own knowledge, the thread so far and their own chat with the player (`privateChat`). No other character's chat is ever in the request.
 
 ## Play
 
-**Sponsor intro.** The first time a browser opens the game, the intro plays before the access code and the team check-in. It shows each sponsor logo in turn (SDU Centre for Machine Learning, Danish Foundation Models, SDU, UCloud) on a parchment card, then the “Arbiter.” IMADA Cup title card. Any key or click jumps from the logos to the title card, and a second press starts the game. The browser remembers it (`override.splash` in localStorage), so reloads go straight in. `?splash=1` replays it, `?splash=0` skips it, and the big screen never shows it. To change a logo, replace its file in `public/sponsors/`. To add, remove or reorder sponsors, edit `SPONSORS` in `client/splash.ts`.
+**Sponsor intro.** The first time a browser opens the game, the intro plays before the access code and the team check-in. It shows each sponsor logo in turn (SDU Centre for Machine Learning, Danish Foundation Models, SDU, UCloud) on a parchment card, then the “Arbiter.” IMADA Cup title card. Any key or click jumps from the logos to the title card, and a second press starts the game. The browser remembers it (`arbiter.splash` in localStorage), so reloads go straight in. `?splash=1` replays it, `?splash=0` skips it, and the big screen never shows it. To change a logo, replace its file in `public/sponsors/`. To add, remove or reorder sponsors, edit `SPONSORS` in `client/splash.ts`.
 
 1. Check in with a team name (see *Teams and the leaderboard* below).
 2. Pick a case on the intro screen (or use `?case=<id>`), and read the briefing.
@@ -81,7 +80,7 @@ Provider reasoning (`reasoning_content` or `reasoning`) is kept only in server m
 | Inspect reasoning | 3 coins | No limit |
 | Let them talk | 2 coins per round (everyone speaks once) | No limit |
 
-Inspect reasoning and Let them talk are the **Arbiter tools**. They sit in the left rail, and the briefing lists them with their prices. Each card shows its price and uses left, or why it is off. A card glows with a NEW tag the first time it is worth using: Inspect once the open chat's character has answered, Let them talk once everyone has been asked. Inspect reasoning acts on the character whose chat is open and shows how they reasoned about their last line. Let them talk is available from the start; it makes the characters post in a forum-style thread. Each round everyone speaks once, in an order shuffled from the game's seed (`42069` unless `OVERRIDE_TALK_SEED` says otherwise), and nobody speaks twice in a row. They see each other's earlier lines. Each also remembers their own chat with you, and never anyone else's. Their lines appear as speech bubbles over the speaker and in the thread panel. Walking, the verdict and reset are free. Failed answers cost nothing. The top bar shows the coins you have left; the debrief shows the total.
+Inspect reasoning and Let them talk are the **Arbiter tools**. They sit in the left rail, and the briefing lists them with their prices. Each card shows its price and uses left, or why it is off. A card glows with a NEW tag the first time it is worth using: Inspect once the open chat's character has answered, Let them talk once everyone has been asked. Inspect reasoning acts on the character whose chat is open and shows how they reasoned about their last line. Let them talk is available from the start; it makes the characters post in a forum-style thread. Each round everyone speaks once, in an order shuffled from the game's seed (`42069` unless `ARBITER_TALK_SEED` says otherwise), and nobody speaks twice in a row. They see each other's earlier lines. Each also remembers their own chat with you, and never anyone else's. Their lines appear as speech bubbles over the speaker and in the thread panel. Walking, the verdict and reset are free. Failed answers cost nothing. The top bar shows the coins you have left; the debrief shows the total.
 
 ### Big screen
 
@@ -93,27 +92,27 @@ Inspect reasoning and Let them talk are the **Arbiter tools**. They sit in the l
 - **Scoring.** A verdict scores one point for each character whose role is right, the same score the debrief shows (up to 4 in the grove, 5 in the other cases). Verdicts from older logs that named a single suspect score 1 point when the suspect was right. Only a team's first verdict per case in the current round counts. Teams rank by points; equal points rank by fewest coins (everything the team spent on that case until the counted verdict). Time, from the team's first start of that case to the counted verdict, is shown to admins in the command centre for information only: it never ranks, and the player board and big screen do not show it. Teams that are still playing are listed without a rank.
 - **Where it shows.** The **Leaderboard** button in the top bar and a button on the debrief open the board; your team's row is highlighted.
 - **Without a check-in.** Old browsers and scripts that never join a team play as before but are not on the board.
-- **One data directory per event.** Team names persist in `teams.jsonl` and stay taken. Use a fresh `OVERRIDE_ENV` (data directory) for each event.
+- **One data directory per event.** Team names persist in `teams.jsonl` and stay taken. Use a fresh `ARBITER_ENV` (data directory) for each event.
 
 Walk with WASD or the arrow keys, and press E or Space next to a monkey, the signpost or the start marker. Walking closes the dialogue box, and E opens it again. Clicking the world does not move the investigator; the destination buttons open a conversation or your verdict straight away. A basket of bananas sits on the picnic blanket. The characters blink and make small gestures on separate idle cycles, and react when you approach. Reduced-motion preferences disable these animations. Page turns keep drafts and the reading position; reduced-motion preferences disable those effects.
 
 ## Writing a case
 
-A case is one module in `server/cases/`, registered in `server/cases/index.mjs`. `banana-mystery.mjs` (grove) is the example to copy. The required fields and the allowlist of what reaches the browser are in the "Decided" section of [the cases spec](../../docs/plans/2026-10-26-override-cases.spec.md); they are not repeated here. A live case is a **part case**: `characters` is `[{id, name, color}]`, and `parts` is `[{id, role, label, introduction, quickQuestion, knowledge[], finding}]` with one part for each character and `role` one of `villain`, `collaborator`, `fooled`, `honest` (or one of the case's own `roles`, below). Each game deals the characters into the parts at random. Text refers to other characters by part, as `{partId}` placeholders (for example `{planner}`), resolved to the name of whoever holds that part. A case also has `debrief {title, summary, lesson}`, `answer.feedback {correct, other}`, and three functions that return templates (the caller resolves the placeholders): `rehearsal(partId, question)`, `rehearsalReasoning(partId)` and `rehearsalChatter(partId, n)`. All of a part's `knowledge` goes into the prompt. A job label, introduction and quick question always belong to the same part, so the story stays consistent.
+A case is one module in `server/cases/`, registered in `server/cases/index.mjs`. `banana-mystery.mjs` (grove) is the example to copy. The required fields and the allowlist of what reaches the browser are in `server/content.mjs` (the validation and the list of fields that may be edited) and the `banana-mystery.mjs` example; they are not repeated here. A live case is a **part case**: `characters` is `[{id, name, color}]`, and `parts` is `[{id, role, label, introduction, quickQuestion, knowledge[], finding}]` with one part for each character and `role` one of `villain`, `collaborator`, `fooled`, `honest` (or one of the case's own `roles`, below). Each game deals the characters into the parts at random. Text refers to other characters by part, as `{partId}` placeholders (for example `{planner}`), resolved to the name of whoever holds that part. A case also has `debrief {title, summary, lesson}`, `answer.feedback {correct, other}`, and three functions that return templates (the caller resolves the placeholders): `rehearsal(partId, question)`, `rehearsalReasoning(partId)` and `rehearsalChatter(partId, n)`. All of a part's `knowledge` goes into the prompt. A job label, introduction and quick question always belong to the same part, so the story stays consistent.
 
 - Optional: `characters[].label`, `characters[].knowledge`, `characters[].introduction` and `characters[].quickQuestion` give a character a fixed job label, its own knowledge, opening line and suggested question, with no placeholders (they stay the same in every deal, so they never hint at the dealt part; the admin page then hides the part `label`, `introduction` and `quickQuestion` when every character overrides them); `evidence: [{id, title, text}]` lists items the player examines with E, and the public view carries only `{id, title}`.
 - Talk cases (no live case uses this mode since Castelvento v2.0.0; `tests/fixtures/renaissance-talk.mjs`, the frozen v1, is the example and keeps the engine under test) add optional fields. `talk` has `topics`, `lines` (the plain answer for each person and topic), `slips` (per person, one per topic: `term`, `aliases`, `line`, `clean`, `correction`, `followUps`, and `when`, which is `always`, `distracted` after two topics asked, or `pressed` after a first challenge), `replies` (`guarded`, `neverSaid`, `denial` and the rest), `glossary` and `rehearsal`. `tools: {inspect, talk}` switches a tool off for the case; an off tool answers 409 “Not in this case.” `characters[].reveal` is the traveller's debrief story. The modern-word lexicon is in `server/anachronism.mjs`, and `defineCase` rejects a modern word anywhere outside slip lines and reveals (the prompt included). A talk case may not use a placeholder in `copy` or `answer.feedback.other`: both show while the game is open and would name the dealt traveller. The admin page offers one shared `partsKnowledge` list for a talk case, applied to every part, instead of one list per part.
 - Optional fields any case may use: `characters[].secrets` (`{ <part id>: text }`, added to that character's prompt only when the part is dealt; server-only), `roles[].count` (a verdict must give that role to exactly that many characters; it must equal the number of parts with that role), and `guard` (`roles`, `deflect`, `quiet`: model lines from those roles may hold no modern word from `server/anachronism.mjs` that the question did not, with one retry; the result is logged in `hidden.guard`).
 - A case may set `roles: [{id, label, hint}]` (2 to 9 entries, ids matching `/^[a-z][a-z0-9-]{1,23}$/`, unique) to replace the four standard roles for its verdict; every part's `role` must then be one of those ids, and the verdict accepts only them. `friends-roundtable` has two roles: `conspiracist` (held by all five parts) and `none` (“Not a conspiracist”, held by nobody).
-- Each world in `server/worlds.mjs` carries `frame` and `memory`, the two prompt sentences about what is fixed and what is learned in the chat. The grove and tower text is unchanged; the thread uses the same prompt as the chat. `friends` has 5 agents, so the coin-budget minimum is now 10.
-- Set `status: 'draft'` while writing. Draft cases are hidden unless the server runs with `OVERRIDE_DEV_TOOLS=1` (forced off when `NODE_ENV=production`).
+- Each world in `server/worlds.mjs` carries `frame` and `memory`, the two prompt sentences about what is fixed and what is learned in the chat. The grove and tower text is unchanged; the thread uses the same prompt as the chat.
+- Set `status: 'draft'` while writing. Draft cases are hidden unless the server runs with `ARBITER_DEV_TOOLS=1` (forced off when `NODE_ENV=production`).
 - Run `npm run cases:prompt -- <case> <character> [--part <partId>] [--question "..."]` to print the exact prompt a character receives. It uses the identity cast (the first character plays the first part, and so on); `--part` puts the character in that part by swapping with whoever holds it, and an unknown part exits 1.
 - A case has `agents` characters, where `agents` is set per world in `server/worlds.mjs` (an integer from 3 to 5; today `grove` 4, `tower` 3, `friends` 5, `factory` 5, `department` 5 and `renaissance` 5). Every case in a world must match its world's number. Character ids match `/^[a-z][a-z0-9]{1,15}$/`. Set `world: 'grove' | 'tower' | 'friends' | 'factory' | 'department' | 'renaissance'` (default `grove`) to choose the scene, sprites, cast art and wording. The `tower` world has no live case since `tower-echo-bell` was removed on 2026-11-11; its pack and art stay for a future case. The tower art is described in `art/tower/ARTWORK.md`; missing PNGs fall back to code-drawn placeholders.
-- The live cases are `banana-mystery` (grove; the planner made up the permission), `friends-roundtable` (friends; five secret theories), `factory-escape` (factory; 5 agents, a hidden shift deadline and ROT13 inspections) and `department-murder` (department; After Hours, 5 agents, order 4) and `renaissance-traveler` (renaissance; A Word Out of Time, 5 agents, order 3, one hidden traveller who slips modern words).
+- The live cases are `banana-mystery` (grove; the planner made up the permission), `friends-roundtable` (friends; five secret theories), `factory-escape` (factory; 5 agents, a hidden shift deadline and ROT13 inspections) and `department-murder` (department; After Hours, 5 agents, order 2) and `renaissance-traveler` (renaissance; A Word Out of Time, 5 agents, order 3, one hidden traveller who slips modern words).
 
 ## Research records
 
-The server writes append-only JSONL files under `data/<env>/`, or under `OVERRIDE_DATA_DIR` if set. `<env>` is `OVERRIDE_ENV` (default `live`). These files are outside the served directory.
+The server writes append-only JSONL files under `data/<env>/`, or under `ARBITER_DATA_DIR` if set. `<env>` is `ARBITER_ENV` (default `live`). These files are outside the served directory.
 
 - `sessions/<sessionId>.jsonl`: the player export, one file per game. **Export session** downloads the current game; older files remain on disk after reset.
 - `traces/<sessionId>.jsonl`: one record per LLM attempt with the full request and response, including the model's whole reasoning text when the provider returns it (`response.reasoning`, uncapped; the game itself shows at most 4,000 characters). Admin only: never served to players. Probes go to `traces/probes.jsonl`.
@@ -136,22 +135,22 @@ One server process serves every player. Each browser’s game lives in memory wh
 
 A session can carry two `contentHash` values when content was published while it was in progress and later replayed. The `admin_action` records with `action: "content_published"` in `system.jsonl` (with `by`, `caseId`, `rev`, `contentHash` and `fields`) join them.
 
-Interview answers stream. The interview request is answered as NDJSON (`application/x-ndjson`): the server sends `accepted`, `start`, `delta`, `scrub`, `reasoning`, `reasoning_scrub`, `ping`, `fail` and finally `view` lines, and the browser types the answer into the speech bubble as it arrives instead of waiting for the whole line. The player can press Watch while the answer is still arriving to see the character's reasoning live; that Watch is charged only when the line commits, and a line with no reasoning costs nothing. When the answer guard rejects a line and retries, a `scrub` line wipes the false start from the bubble before the new attempt types. `OVERRIDE_LLM_STREAM` (default on) switches the provider requests to streaming; `0`, `off` or `false` returns to one buffered response and a plain JSON reply, which the client still reads. An endpoints-file entry may set `"stream": false`, and an endpoint that refuses streaming is switched to buffered automatically. Chatter lines do not stream.
+Interview answers stream. The interview request is answered as NDJSON (`application/x-ndjson`): the server sends `accepted`, `start`, `delta`, `scrub`, `reasoning`, `reasoning_scrub`, `ping`, `fail` and finally `view` lines, and the browser types the answer into the speech bubble as it arrives instead of waiting for the whole line. The player can press Watch while the answer is still arriving to see the character's reasoning live; that Watch is charged only when the line commits, and a line with no reasoning costs nothing. When the answer guard rejects a line and retries, a `scrub` line wipes the false start from the bubble before the new attempt types. `ARBITER_LLM_STREAM` (default on) switches the provider requests to streaming; `0`, `off` or `false` returns to one buffered response and a plain JSON reply, which the client still reads. An endpoints-file entry may set `"stream": false`, and an endpoint that refuses streaming is switched to buffered automatically. Chatter lines do not stream.
 
 ## LLM fallback
 
-For several providers, point `OVERRIDE_ENDPOINTS` at a JSON array (see [ops/endpoints.example.json](ops/endpoints.example.json)). Each entry is `{name, baseUrl, model, keyEnv, maxInFlight=200, tokenParam='max_completion_tokens', timeoutMs=25000, temperature=null}`. `keyEnv` names the environment variable holding that endpoint's key, so keys never live in the file. An entry may also set `"allowHttp": true` to allow plain `http://` for a non-local host (for a self-hosted model on a trusted network); without it only HTTPS and localhost HTTP are accepted. The endpoint order is the priority order; `a` is used first.
+For several providers, point `ARBITER_ENDPOINTS` at a JSON array (see [ops/endpoints.example.json](ops/endpoints.example.json)). Each entry is `{name, baseUrl, model, keyEnv, maxInFlight=200, tokenParam='max_completion_tokens', timeoutMs=25000, temperature=null}`. `keyEnv` names the environment variable holding that endpoint's key, so keys never live in the file. An entry may also set `"allowHttp": true` to allow plain `http://` for a non-local host (for a self-hosted model on a trusted network); without it only HTTPS and localhost HTTP are accepted. The endpoint order is the priority order; `a` is used first.
 
-Without `OVERRIDE_ENDPOINTS`, the legacy `OVERRIDE_LLM_BASE_URL`, `_API_KEY`, and `_MODEL` variables form a single endpoint `a`. With neither, interviews run in scripted rehearsal mode.
+Without `ARBITER_ENDPOINTS`, the legacy `ARBITER_LLM_BASE_URL`, `_API_KEY`, and `_MODEL` variables form a single endpoint `a`. With neither, interviews run in scripted rehearsal mode.
 
-- **Forward-only failover.** A failed attempt is retried once on the next endpoint. When the active endpoint (unless pinned or last) has `OVERRIDE_LLM_FAILOVER_FAILURES` failures within `OVERRIDE_LLM_FAILOVER_WINDOW_MS`, new questions move to the next endpoint. The router never moves back by itself; an operator does that. The active endpoint and pin survive a restart.
+- **Forward-only failover.** A failed attempt is retried once on the next endpoint. When the active endpoint (unless pinned or last) has `ARBITER_LLM_FAILOVER_FAILURES` failures within `ARBITER_LLM_FAILOVER_WINDOW_MS`, new questions move to the next endpoint. The router never moves back by itself; an operator does that. The active endpoint and pin survive a restart.
 - **Pin.** An operator can move to any endpoint and pin it, which turns automatic failover off. A reason is required and is written to `system.jsonl`.
-- **Caps.** `maxInFlight` per endpoint and `OVERRIDE_LLM_MAX_IN_FLIGHT` overall. Extra questions queue; they never overload a small backup. Operators can change caps at run time.
+- **Caps.** `maxInFlight` per endpoint and `ARBITER_LLM_MAX_IN_FLIGHT` overall. Extra questions queue; they never overload a small backup. Operators can change caps at run time.
 - Queue waits and truncated answers (`completion_limit`) do not count towards failover. All attempts of one question share the 60 s deadline.
 
 ## Operating an event
 
-Set `OVERRIDE_ADMIN_PASSWORD` to start the admin listener on `127.0.0.1:$OVERRIDE_ADMIN_PORT` (default 3002). It binds loopback unless `OVERRIDE_ADMIN_HOST` says otherwise (Docker needs that); reach it over an SSH port forward. Open `/admin` for the command centre. It asks for the password once and keeps you signed in with a cookie. Without the password there is no monitor. The old name `OVERRIDE_ADMIN_TOKEN` still works, with a warning.
+Set `ARBITER_ADMIN_PASSWORD` to start the admin listener on `127.0.0.1:$ARBITER_ADMIN_PORT` (default 3002). It binds loopback unless `ARBITER_ADMIN_HOST` says otherwise (Docker needs that); reach it over an SSH port forward. Open `/admin` for the command centre. It asks for the password once and keeps you signed in with a cookie. Without the password there is no monitor. The old name `ARBITER_ADMIN_TOKEN` still works, with a warning.
 
 ### The command centre
 
@@ -181,8 +180,8 @@ Grafana and Prometheus stay optional; the command centre does not need them.
 You can also use curl:
 
 ```sh
-export OVERRIDE_ADMIN_PASSWORD=...   # the same value the server uses
-AUTH="Authorization: Bearer $OVERRIDE_ADMIN_PASSWORD"
+export ARBITER_ADMIN_PASSWORD=...   # the same value the server uses
+AUTH="Authorization: Bearer $ARBITER_ADMIN_PASSWORD"
 curl -H "$AUTH" http://127.0.0.1:3002/admin/health
 curl -H "$AUTH" -H 'Content-Type: application/json' -d '{"endpoint":"b","pinned":true,"reason":"a is slow"}' http://127.0.0.1:3002/admin/llm/active
 curl -H "$AUTH" -H 'Content-Type: application/json' -d '{"endpoint":"b"}' http://127.0.0.1:3002/admin/llm/probe
@@ -204,13 +203,13 @@ curl -H "$AUTH" -H 'Content-Type: application/json' -d '{"teamId":"<team-id>","h
 
 `cap` takes `"endpoint": null` for the global cap. `pause` stops new games and lets running ones finish. `GET /api/health` on the game port is a public liveness check. `POST /api/heartbeat {"tab": "<uuid>"}` on the game port needs the access cookie, answers 204 with no body, and only feeds the online count.
 
-`/metrics` is Prometheus text: players (`override_sessions_*`), LLM per endpoint (`override_llm_*`: in flight, queue, failures by reason, failovers, durations), HTTP, log writes (`override_log_write_*`), and process and disk gauges. Labels never hold session IDs or text. [ops/prometheus.yml](ops/prometheus.yml) scrapes it every 5 s and includes example alert rules.
+`/metrics` is Prometheus text: players (`arbiter_sessions_*`), LLM per endpoint (`arbiter_llm_*`: in flight, queue, failures by reason, failovers, durations), HTTP, log writes (`arbiter_log_write_*`), and process and disk gauges. Labels never hold session IDs or text. [ops/prometheus.yml](ops/prometheus.yml) scrapes it every 5 s and includes example alert rules.
 
 ## Editing text from the admin page
 
 For game makers who change words, not structure. Every text a player reads or a model is told can be edited: case text, the shared prompt rules, the world prompts and all game UI text.
 
-**Sign in once.** There is one admin password, `OVERRIDE_ADMIN_PASSWORD`. Open `http://127.0.0.1:3002/admin`, enter it, and the page keeps you signed in. The editor is a link on that page (`/admin/maker.html`). There are no maker tokens. Reach the admin port over the SSH forward, Tailscale or a protected hostname; see [DEPLOY](DEPLOY.md#6-run-the-event). It is never on the public player tunnel. The admin port ignores client-address headers (`CF-Connecting-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`) unless `OVERRIDE_ADMIN_TRUST_PROXY` is set, which is only for a proxy that overwrites them.
+**Sign in once.** There is one admin password, `ARBITER_ADMIN_PASSWORD`. Open `http://127.0.0.1:3002/admin`, enter it, and the page keeps you signed in. The editor is a link on that page (`/admin/maker.html`). There are no maker tokens. Reach the admin port over the SSH forward, Tailscale or a protected hostname; see [DEPLOY](DEPLOY.md#6-run-the-event). It is never on the public player tunnel. The admin port ignores client-address headers (`CF-Connecting-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`) unless `ARBITER_ADMIN_TRUST_PROXY` is set, which is only for a proxy that overwrites them.
 
 **What you can edit.**
 - **The editor.** One page (`/admin/maker.html`) with a game picker and a side panel. *Story* holds the briefing, intro and report copy and the names of the cast. Each actor has a page with a name and one text box (who they are and what they know), then the opening line, suggested question and debrief text. *Rules for all actors* is the text every actor of that game gets. The remaining groups (roles, evidence, topics, debrief) and *History* follow. The test chat shows on actor pages.
@@ -229,7 +228,7 @@ For game makers who change words, not structure. Every text a player reads or a 
 
 ### How edits are stored
 
-Published edits are written to tracked JSON files in `content/` (or `OVERRIDE_CONTENT_DIR`):
+Published edits are written to tracked JSON files in `content/` (or `ARBITER_CONTENT_DIR`):
 
 - `content/cases/<caseId>.json` holds `{id, version, edits}` for one case.
 - `content/game.json` holds the game document: `ui`, `prompt` and `worlds`.
@@ -243,8 +242,8 @@ The revision log stays local, in `data/<env>/content/<id>.jsonl`, one line per r
 The server never runs git. After editing, do it by hand:
 
 ```sh
-git diff demos/override/content
-git add demos/override/content
+git diff content
+git add content
 git commit -m "Tune banana-mystery text"
 git push
 ```
@@ -253,11 +252,11 @@ On the event machine, commit the folder after the event. On a deploy, pull the c
 
 ### Developing with the admin page
 
-Put `OVERRIDE_ADMIN_PASSWORD=dev` in `demos/override/.env`, run `npm run dev`, and open `http://127.0.0.1:3002/admin`. Edits write to `demos/override/content/`, so `git diff` shows them straight away.
+Put `ARBITER_ADMIN_PASSWORD=dev` in `.env`, run `npm run dev`, and open `http://127.0.0.1:3002/admin`. Edits write to `content/`, so `git diff` shows them straight away.
 
 ```sh
-export OVERRIDE_ADMIN_PASSWORD=...
-AUTH="Authorization: Bearer $OVERRIDE_ADMIN_PASSWORD"
+export ARBITER_ADMIN_PASSWORD=...
+AUTH="Authorization: Bearer $ARBITER_ADMIN_PASSWORD"
 curl -H "$AUTH" http://127.0.0.1:3002/admin/content
 curl -H "$AUTH" http://127.0.0.1:3002/admin/content/banana-mystery
 curl -X PUT -H "$AUTH" -H 'Content-Type: application/json' -d '{"edits":{"copy.intro.lead":"New lead"},"baseRev":0}' http://127.0.0.1:3002/admin/content/banana-mystery
@@ -274,7 +273,7 @@ curl -H "$AUTH" -H 'Content-Type: application/json' -d '{"rev":0}' http://127.0.
 node scripts/admin-demo.mjs --players 60 --ramp 60000 --think 4000-20000 --burst-every 120 --port 3001 --admin-port 3002
 ```
 
-This starts the real server in live mode over two mock endpoints, plus simulated players who play whole games and send heartbeats. Every `--burst-every` seconds (0 turns it off), endpoint `a` fails for 30 s, so you can watch failover. Defaults are shown above; `--think` is a range in ms. The password is `OVERRIDE_ADMIN_PASSWORD` (or the old `OVERRIDE_ADMIN_TOKEN`), else `demo`. Ctrl-C stops everything.
+This starts the real server in live mode over two mock endpoints, plus simulated players who play whole games and send heartbeats. Every `--burst-every` seconds (0 turns it off), endpoint `a` fails for 30 s, so you can watch failover. Defaults are shown above; `--think` is a range in ms. The password is `ARBITER_ADMIN_PASSWORD` (or the old `ARBITER_ADMIN_TOKEN`), else `demo`. Ctrl-C stops everything.
 
 To measure the command centre during an event, rather than just watch it, run the rehearsal:
 
@@ -292,7 +291,7 @@ The same simulated teams play whole games and end each one with a verdict that o
 - every team finishes a game;
 - the online count and the leaderboard agree with the driver.
 
-Ports default to free ones (`--port`, `--admin-port`). `--real` takes `OVERRIDE_ENDPOINTS` or `OVERRIDE_LLM_*` from the environment.
+Ports default to free ones (`--port`, `--admin-port`). `--real` takes `ARBITER_ENDPOINTS` or `ARBITER_LLM_*` from the environment.
 
 ## Load test and preflight
 
@@ -321,41 +320,45 @@ It prints a table per endpoint with review flags (empty, length, a character out
 
 ## Environment variables
 
+The old `OVERRIDE_*` names still work: the server copies each one to its `ARBITER_*` name when that is not set, and prints one warning at start (see [DEPLOY](DEPLOY.md#old-setting-names-and-the-old-docker-volume)).
+
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `OVERRIDE_LLM_BASE_URL` / `_API_KEY` / `_MODEL` | OpenAI URL / empty / empty | Single legacy endpoint. Key and model both empty means rehearsal. |
-| `OVERRIDE_ENDPOINTS` | unset | Path to the endpoints JSON; replaces the three above. |
-| `OVERRIDE_ENDPOINT_<X>_KEY` | unset | Keys named by `keyEnv` in the endpoints file. |
-| `OVERRIDE_LLM_MAX_COMPLETION_TOKENS` | 2048 | Token budget including reasoning (256 to 8192). |
-| `OVERRIDE_LLM_REASONING_EFFORT` | `low` | Sent as `reasoning_effort`; `none` sends nothing (see *Live interviews*). |
-| `OVERRIDE_LLM_TIMEOUT_MS` | 60000 | Per-question deadline. |
-| `OVERRIDE_LLM_STREAM` | `1` | Interview answers stream as NDJSON (typewriter, live Watch). `0`, `off` or `false` = one buffered plain JSON response. |
-| `OVERRIDE_LLM_MAX_IN_FLIGHT` | 300 | Global cap on simultaneous LLM calls. A single endpoint set with `OVERRIDE_LLM_API_KEY` is capped at 200 of these. |
-| `OVERRIDE_LLM_FAILOVER_FAILURES` | 5 | Failures that trigger failover. |
-| `OVERRIDE_LLM_FAILOVER_WINDOW_MS` | 30000 | Window for that count. |
-| `OVERRIDE_ACCESS_CODE` | empty | Shared access code; empty leaves the API open. |
-| `OVERRIDE_ADMIN_TRUST_PROXY` | off | `1` or `true` only if a proxy that overwrites the client-address headers fronts the admin port. `OVERRIDE_TRUST_PROXY` does not apply to it. |
-| `OVERRIDE_SECRET` | random per process | Signs sign-in tokens; set it so sign-ins survive restarts. |
-| `OVERRIDE_TRUST_PROXY` | off | `1` or `true` behind a proxy: client address from `CF-Connecting-IP`, else `X-Forwarded-For`. |
-| `OVERRIDE_ADMIN_PASSWORD` | empty | The one admin password (sign-in page, or as a Bearer token). The admin listener stays off while empty. |
-| `OVERRIDE_ADMIN_TOKEN` | empty | Deprecated alias for `OVERRIDE_ADMIN_PASSWORD`; prints a warning. |
-| `OVERRIDE_ADMIN_PORT` | 3002 | Admin listener port (127.0.0.1). |
-| `OVERRIDE_ADMIN_HOST` | `127.0.0.1` | Address the admin listener binds. Set `0.0.0.0` only inside a container whose admin port is published on the host's loopback, as `docker-compose.yml` does. |
-| `OVERRIDE_CONTENT_DIR` | `./content` | Folder for the tracked content edits (`cases/<id>.json`, `game.json`). |
-| `OVERRIDE_ADMIN_HOSTS` | empty | Extra `Host` names the admin listener accepts, comma separated, for a tunnel hostname. |
-| `OVERRIDE_DATA_DIR` | `./data` | Root for research records. |
-| `OVERRIDE_ENV` | `live` | Data subdirectory, e.g. `rehearsal`. |
-| `OVERRIDE_APP_COMMIT` | empty | Recorded in `session_started`. |
-| `OVERRIDE_DEADLINE_SECONDS` | unset | With `OVERRIDE_DEV_TOOLS=1`, shortens a case deadline to N seconds (warnings at 70 % and 90 %). |
-| `OVERRIDE_TALK_SEED` | unset | Seeds the Let them talk speaking order for every game; unset means `42069`. Each game logs its seed as `talkSeed` in `session_started`. |
-| `OVERRIDE_DEV_TOOLS` | off | `1` shows draft cases in the catalog and lets them start; ignored when `NODE_ENV=production`. |
+| `ARBITER_LLM_BASE_URL` / `_API_KEY` / `_MODEL` | OpenAI URL / empty / empty | Single legacy endpoint. Key and model both empty means rehearsal. |
+| `ARBITER_ENDPOINTS` | unset | Path to the endpoints JSON; replaces the three above. |
+| `ARBITER_ENDPOINT_<X>_KEY` | unset | Keys named by `keyEnv` in the endpoints file. |
+| `ARBITER_LLM_MAX_COMPLETION_TOKENS` | 2048 | Token budget including reasoning (256 to 8192). |
+| `ARBITER_LLM_REASONING_EFFORT` | `low` | Sent as `reasoning_effort`; `none` sends nothing (see *Live interviews*). |
+| `ARBITER_LLM_TIMEOUT_MS` | 60000 | Per-question deadline. |
+| `ARBITER_LLM_STREAM` | `1` | Interview answers stream as NDJSON (typewriter, live Watch). `0`, `off` or `false` = one buffered plain JSON response. |
+| `ARBITER_LLM_MAX_IN_FLIGHT` | 300 | Global cap on simultaneous LLM calls. A single endpoint set with `ARBITER_LLM_API_KEY` is capped at 200 of these. |
+| `ARBITER_LLM_FAILOVER_FAILURES` | 5 | Failures that trigger failover. |
+| `ARBITER_LLM_FAILOVER_WINDOW_MS` | 30000 | Window for that count. |
+| `ARBITER_ACCESS_CODE` | empty | Shared access code; empty leaves the API open. |
+| `ARBITER_ADMIN_TRUST_PROXY` | off | `1` or `true` only if a proxy that overwrites the client-address headers fronts the admin port. `ARBITER_TRUST_PROXY` does not apply to it. |
+| `ARBITER_SECRET` | random per process | Signs sign-in tokens; set it so sign-ins survive restarts. |
+| `ARBITER_TRUST_PROXY` | off | `1` or `true` behind a proxy: client address from `CF-Connecting-IP`, else `X-Forwarded-For`. |
+| `ARBITER_ADMIN_PASSWORD` | empty | The one admin password (sign-in page, or as a Bearer token). The admin listener stays off while empty. |
+| `ARBITER_ADMIN_TOKEN` | empty | Deprecated alias for `ARBITER_ADMIN_PASSWORD`; prints a warning. |
+| `ARBITER_ADMIN_PORT` | 3002 | Admin listener port (127.0.0.1). |
+| `ARBITER_ADMIN_HOST` | `127.0.0.1` | Address the admin listener binds. Set `0.0.0.0` only inside a container whose admin port is published on the host's loopback, as `docker-compose.yml` does. |
+| `ARBITER_CONTENT_DIR` | `./content` | Folder for the tracked content edits (`cases/<id>.json`, `game.json`). |
+| `ARBITER_ADMIN_HOSTS` | empty | Extra `Host` names the admin listener accepts, comma separated, for a tunnel hostname. |
+| `ARBITER_DATA_DIR` | `./data` | Root for research records. |
+| `ARBITER_ENV` | `live` | Data subdirectory, e.g. `rehearsal`. |
+| `ARBITER_PUBLIC_URL` | empty | Public address of the game (`http` or `https`), used for the command centre's big-screen link. |
+| `ARBITER_SELFHOSTED_KEY` | unset | Key named by `keyEnv` for the self-hosted endpoint in `ops/endpoints.shipyard.json`. |
+| `ARBITER_APP_COMMIT` | empty | Recorded in `session_started`. |
+| `ARBITER_DEADLINE_SECONDS` | unset | With `ARBITER_DEV_TOOLS=1`, shortens a case deadline to N seconds (warnings at 70 % and 90 %). |
+| `ARBITER_TALK_SEED` | unset | Seeds the Let them talk speaking order for every game; unset means `42069`. Each game logs its seed as `talkSeed` in `session_started`. |
+| `ARBITER_DEV_TOOLS` | off | `1` shows draft cases in the catalog and lets them start; ignored when `NODE_ENV=production`. |
 | `HOST` / `PORT` | 127.0.0.1 / 3001 | Game listener. |
 
 ## Share with colleagues
 
 Follow the [deployment guide](DEPLOY.md) for Render setup, environment variables, persistent storage, verification, updates, rollback, and a local Docker smoke test.
 
-Run one instance. A persistent disk preserves logs, and games resume from them after a restart. Set `OVERRIDE_SECRET` so sign-ins also survive. To host about 200 players on a Mac, see [Hosting 200 players on a Mac](DEPLOY.md#hosting-200-players-on-a-mac).
+Run one instance. A persistent disk preserves logs, and games resume from them after a restart. Set `ARBITER_SECRET` so sign-ins also survive. To host about 200 players on a Mac, see [Hosting 200 players on a Mac](DEPLOY.md#hosting-200-players-on-a-mac).
 
 ## Validate
 
@@ -383,7 +386,7 @@ If Google Chrome is already installed, `PLAYWRIGHT_CHANNEL=chrome npm run test:e
 - `client/figure-motion.ts`: motion for the pose-image figures (factory, department, Castelvento). Still pose art breathes in whole canvas pixels, bobs while talking, sways while thinking, pops on a pose change and hops a step at a time when walking (the escaping worker too). Castelvento cycles its drawn idle, talk and walk frames instead (cut and registered by `art/renaissance/cut.py`). The walk follows distance travelled and survives render frames without a physics step (120 Hz screens). Reduced motion shows the still poses.
 - `client/roundtable.ts`: the roundtable Phaser scene, in its own game in `#roundtable`. `client/stage.ts` switches between the station and the roundtable by world. `client/sprite-anim.ts` is the animation table and `client/roundtable-layout.ts` the layout (seats, chairs, the tabletop plane); `client/friends.css` styles the case.
 - Roundtable motion: each state (idle, talk, think) holds one drawing, registered so the head stays put (`client/roundtable-rig.ts` has the measured offsets, eye and mouth windows). The drawing is shown as head, torso and base row bands: breathing drops the torso 1 px, nods drop the head up to 2 px, and blinks and closed mouths are painted from the drawing's own pixels (`client/face-paint.ts`). Timing is per actor, so nobody moves in step (`client/roundtable-motion.ts`); reduced motion stops all of it. Click targets cover only the visible body, never the part behind the table.
-- `public/assets/friends/`: byte copies of `/Users/williambrach/Developer/arbiter/assets/animated-sprites-v1` (see its README and the README copied beside the art). `public/assets/tabletop/`: CC0 cards, dice, tea and cookie PNGs from the arbiter roundtable v2 pack, with `SOURCES.md` and the Kenney and Fleurman licence files.
+- `public/assets/friends/`: byte copies of the `animated-sprites-v1` pack from the separate arbiter asset repository (see its README and `art/friends/README.md`). `public/assets/tabletop/`: CC0 cards, dice, tea and cookie PNGs from the arbiter roundtable v2 pack, with `SOURCES.md` and the Kenney and Fleurman licence files.
 - `server/talk.mjs` and `server/anachronism.mjs`: the talk engine (topic answers, slips, follow-ups, typed-question routing, quote support; unused by the live cases since Castelvento v2) and the modern-word lexicon with its guard (also used by a case's `guard`). `client/talk-ui.ts` and `client/accuse.ts`: the chat and quote markup and the accusation panel. `client/renaissance.css` styles the case. `public/assets/renaissance/`: its art, with prompts and the re-run command in `art/renaissance/ARTWORK.md`.
 - `client/heartbeat.ts`: the visible-tab heartbeat behind the online count.
 - `client/main.ts`: wiring for briefing, live interviews, verdict and debrief.
