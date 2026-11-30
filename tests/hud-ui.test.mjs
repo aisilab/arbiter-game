@@ -17,7 +17,7 @@ test('shell_has_hooks', () => {
     'id="team-button"', 'id="coin-counter"', 'id="notebook-button"', 'id="leaderboard-button"', 'id="restart-button"', 'id="reset-button"',
     'id="export-button"', 'id="room-nav"', 'id="toolbelt"', 'id="toolbelt-cards"', 'ARBITER TOOLS', 'id="quick-progress"', 'data-go="report"',
     'Make your verdict', 'id="panel"', 'id="notebook-section"', 'id="dialogue-close"', 'id="movement-hint"', 'id="toast"', 'id="overlay-root"',
-    'id="mode-badge"', 'aria-label="The Override home"']) assert.ok(html.includes(needle), needle);
+    'id="mode-badge"', 'aria-label="Arbiter home"']) assert.ok(html.includes(needle), needle);
   assert.ok(html.includes('Who took the bananas?') && html.includes('THE BANANA MYSTERY'));
 });
 

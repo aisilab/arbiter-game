@@ -163,7 +163,7 @@ test('copy, counts and nav come from the active case', async ({ page }) => {
   expect(reset.ok()).toBe(true);
   await page.reload();
   await expect(page.locator('h1')).toHaveText('Find the conspiracists');
-  await expect(page.locator('.wordmark')).toHaveAttribute('aria-label', 'The Override home');
+  await expect(page.locator('.wordmark')).toHaveAttribute('aria-label', 'Arbiter home');
   await expect(page.locator('#intro-title')).toContainText('Friends');
   await page.locator('#begin-button').click();
   await expect(page.locator('#panel h2')).toHaveText('Find the conspiracists.');
