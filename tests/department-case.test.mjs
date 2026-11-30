@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import dept from '../server/cases/department-murder.mjs';
 import { cases } from '../server/cases/index.mjs';
 import { resolve, publicView, identityCast, castCharacters } from '../server/cases.mjs';

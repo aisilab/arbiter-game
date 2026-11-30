@@ -1,0 +1,38 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.8/schema.json",
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": { "includes": ["server/**/*.mjs", "scripts/**/*.mjs", "client/**/*.ts", "tests/**/*.mjs", "*.mjs", "*.ts"] },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "suspicious": {
+        // 27 findings; rewriting assignments in expressions risks logic changes
+        "noAssignInExpressions": "off",
+        // 69 findings; same risk of logic changes
+        "useIterableCallbackReturn": "off",
+        // 5 findings; renames touch logic
+        "noShadowRestrictedNames": "off",
+        // 1 finding; a regex change risks behavior
+        "noMisleadingCharacterClass": "off"
+      },
+      "style": {
+        // 162 findings; client code relies on DOM non-null assertions
+        "noNonNullAssertion": "off",
+        // style only
+        "useTemplate": "off"
+      },
+      "correctness": {
+        // 76 findings; parameters are intentional callback signatures
+        "noUnusedFunctionParameters": "off"
+      },
+      "complexity": {
+        // style only
+        "useLiteralKeys": "off",
+        // style only
+        "noUselessEscapeInRegex": "off"
+      }
+    }
+  }
+}

@@ -33,7 +33,7 @@ import { interviewPanel, briefingPanel, evidencePanel } from './dialogue.ts';
 import { evidenceIdOf } from './hall-layout.ts';
 import { lineupPanel, countOff, lockCount } from './lineup.ts';
 import { wantSplash, splashSeen, markSplashSeen, playSplash } from './splash.ts';
-import type { Alarm, CaseState, Character, LocationId, Pick, Pose } from './types';
+import type { CaseState, Character, LocationId, Pick, Pose } from './types';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const ids = (): string[] => state.characters.map(c => c.id);

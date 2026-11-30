@@ -8,7 +8,7 @@ import { readJsonl } from '../server/dataset.mjs';
 import { defineCase } from '../server/cases.mjs';
 import { modelConfig, buildMessages } from '../server/interviews.mjs';
 import { economyRules, minimumBudget } from '../server/economy.mjs';
-import { fiveCase, partCase, agentWorlds } from './fixtures/minimal-case.mjs';
+import { fiveCase, agentWorlds } from './fixtures/minimal-case.mjs';
 import { talkData } from './fixtures/talk-fixture.mjs';
 
 const rehearsal = modelConfig({});

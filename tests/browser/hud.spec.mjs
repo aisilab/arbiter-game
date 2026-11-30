@@ -1,4 +1,3 @@
-import { test as base } from '@playwright/test';
 import { test, expect, joinTeam } from './team.mjs';
 import { interviewAll, lockIn } from './cast.mjs';
 

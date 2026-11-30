@@ -1,13 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { cases } from '../server/cases/index.mjs';
 import { rolesOf, publicView, castCharacters, identityCast } from '../server/cases.mjs';
-import { buildMessages, buildThreadMessages, modelConfig } from '../server/interviews.mjs';
-import { Investigations } from '../server/session.mjs';
+import { buildMessages, buildThreadMessages } from '../server/interviews.mjs';
 
 // Pins computed from the code at commit bbb28ce, before the renaissance level.
 const BASE = {

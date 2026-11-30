@@ -1,7 +1,7 @@
 // Rehearsal: N simulated teams play (admin-demo players) while a probe uses the command centre the
 // way an operator would, timing every admin route and the live stream. Prints a report and PASS/FAIL.
 import { writeFileSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { runDemo } from './admin-demo.mjs';
