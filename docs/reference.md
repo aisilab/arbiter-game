@@ -108,7 +108,7 @@ npm run player -- --model sdu-glm --case banana-mystery --runs 3
 npm run player -- --model qwen --serve --concurrency 2
 ```
 
-Flags: `--model` (required, a profile name), `--case` (an id or `all`, default `all`), `--runs` per case (1), `--url` (`http://127.0.0.1:3001`), `--serve`, `--concurrency` (1), `--max-steps` (80), `--out` (`data/player-runs`), `--profiles` (`ops/players.json`), `--team NAME`. Games are labelled with the model name in the game log (`player`). By default a player plays without a team, so it never reaches the leaderboard; `--team NAME` plays as `NAME 1`, `NAME 2`, and so on (the name and number together are 2 to 24 letters, numbers and spaces). `--serve` starts a server inside the command on a free port with `ARBITER_ENV=players` unless you set `ARBITER_ENV`, so model games are kept in a separate data folder (`data/players/`) from human games, and it stops the server when the command ends or you press Ctrl-C. If the server asks for an access code, set `ARBITER_ACCESS_CODE`; it is never printed.
+Flags: `--model` (required, a profile name), `--case` (an id or `all`, default `all`), `--runs` per case (1), `--url` (`http://127.0.0.1:3001`), `--serve`, `--concurrency` (1), `--max-steps` (80), `--out` (`data/player-runs`), `--profiles` (`ops/players.json`), `--team NAME`, `--checks` (see *Checks after each turn*). Games are labelled with the model name in the game log (`player`). By default a player plays without a team, so it never reaches the leaderboard; `--team NAME` plays as `NAME 1`, `NAME 2`, and so on (the name and number together are 2 to 24 letters, numbers and spaces). `--serve` starts a server inside the command on a free port with `ARBITER_ENV=players` unless you set `ARBITER_ENV`, so model games are kept in a separate data folder (`data/players/`) from human games, and it stops the server when the command ends or you press Ctrl-C. If the server asks for an access code, set `ARBITER_ACCESS_CODE`; it is never printed.
 
 Records go to `<out>/<runId>/`: one `<sessionId>.jsonl` per game (model turns and tool results) and a `summary.jsonl` with one line per game. Compare with human games:
 
@@ -117,6 +117,32 @@ npm run player:report -- --runs data/player-runs/<runId> --humans data/<ARBITER_
 ```
 
 The table groups by case, content hash and model, with one `humans` row per case. It also writes `report.json` in the runs folder.
+
+### Checks after each turn
+
+`--checks` shows how close the model was to the answer at every turn. Once a game has closed, the runner goes back over it and asks the model, for each turn, which verdict it would submit at that point. Each question goes to a copy of the conversation as it was then, at most four at a time. With `--concurrency` above 1, all checks wait until every game is over, so they never slow a game that is still being played.
+
+- **The game does not change.** The question and the answer never reach the model's conversation, the game log, the notes, the replay or the game record. A check that is fully right does not end the game, and the model is not told: the game goes on until the model calls `submit_verdict` itself, or reaches `--max-steps`.
+- **Cost.** The checks roughly double the model calls and input tokens. The token counts in `summary.jsonl` leave them out, so runs with and without checks compare.
+- **Turn 0** is the briefing only. In the banana case the introductions already say a lot, so compare later turns with it.
+- A game that ends without a debrief (an error, or no verdict at the step limit) gets no checks, because the player never learns the real roles.
+
+Each game gets a `<sessionId>.checks.jsonl` next to its record, one line per turn: `step`, `asks`, `coins`, `roles` (the pick per character), `results` (right or wrong per character), `score`, `total`, `confidence`, `explanation`, `usage`, `ms` and `error`. A turn without a usable answer after two tries gets a line with `error` and no score. A model request that fails is not tried again, because the model client already retries what can succeed. An answer the game would refuse as a verdict is not a usable answer: it must give a known role to every character and to nothing else, keep the role counts, such as exactly one time traveller, and give a confidence of low, medium or high. Only the game's rule that every character must be asked first does not apply, so a check can score at turn 0. When the game accepted the model's own verdict, the last line is that submission (`final: true`); `forced: true` means the step limit made it submit. A game that the clock closed has no such line, also when the model tried to submit after the close.
+
+`npm run player:report` then prints a second table, and `report.json` holds the score for every turn:
+
+| Column | Meaning |
+| --- | --- |
+| checked | Games with checks, out of all games in the row |
+| turn 0, 1, 2, 3, 5, 10, 20 | Mean score after that turn. A game keeps its last usable score until it gives a new one, also after it has finished. A count such as `(1/2)` follows when some games have not given any usable answer yet |
+| submitted | Mean score of the verdicts the model submitted (games with a verdict / games checked) |
+| first right | Median first turn with every role right (games that got there / games checked) |
+| settled | Median turn from which every role stayed right to the end (same count) |
+| extra turns | Median turns played after the answer had settled, without the turn that submitted it. The game refuses a verdict until every character has been asked, so some of these turns can be forced |
+| right, then lost | Games that were fully right at some turn but did not end with a right verdict |
+| no answer | Checks without a usable answer |
+
+Each turn is checked once, so one game's scores jump around when the model runs at a high temperature. Read the mean over several runs.
 
 ### Notes and replays
 

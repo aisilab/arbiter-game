@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -11,6 +11,7 @@ import { parseArgs, runBenchmark } from '../player/run.mjs';
 import { createClient } from '../player/client.mjs';
 import { createEnv } from '../player/env.mjs';
 import { usesNames } from '../player/briefing.mjs';
+import { QUESTION } from '../player/checks.mjs';
 
 const lines = (file) =>
   readFileSync(file, 'utf8')
@@ -50,7 +51,7 @@ test('bad_flag_exits', () => {
   assert.throws(() => parseArgs(['--model']), /--model/);
 });
 
-async function withServer(t) {
+async function withServer(t, extra = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), 'player-run-data-'));
   const server = await startServer(
     {
@@ -61,6 +62,7 @@ async function withServer(t) {
       ARBITER_ENV: 'test',
       ARBITER_APP_COMMIT: 'test',
       ARBITER_SECRET: 's',
+      ...extra,
     },
     { publicDir: mkdtempSync(join(tmpdir(), 'player-run-public-')) },
   );
@@ -298,4 +300,175 @@ test('briefing_never_names_hidden_parts', async (t) => {
       }
     }
   }
+});
+
+// Asks everyone once, then submits the first role for all. Each hidden check answers with the real roles, read from the server's own log.
+function knowingModel(dataDir, seen) {
+  return (profile) => {
+    const game = scriptedModel(profile);
+    return {
+      ...game,
+      chat: async (req) => {
+        if (!JSON.stringify(req.messages).includes(QUESTION)) return game.chat(req);
+        seen.push(req);
+        const dir = join(dataDir, 'test', 'sessions');
+        const truth = readdirSync(dir).flatMap((f) => lines(join(dir, f))).filter((e) => e.type === 'verdict_submitted').sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1)).at(-1).verdict.truth; // file names are random; the newest verdict is this game's
+        return { content: '', reasoning: null, toolCalls: [{ id: 'k', name: 'submit_verdict', args: { roles: truth, confidence: 'high', explanation: 'CHECK ANSWER' } }], usage: { input: 10, output: 2 }, ms: 1, raw: {} };
+      },
+    };
+  };
+}
+
+test('checks_flag', () => {
+  assert.equal(parseArgs(['--model', 'm', '--checks']).checks, true);
+  assert.equal(parseArgs(['--model', 'm']).checks, undefined);
+});
+
+test('checks: right answers never end the game and leave no trace in it', async (t) => {
+  const { server, dataDir } = await withServer(t);
+  const play = async (flags, seen) => {
+    const out = mkdtempSync(join(tmpdir(), 'player-run-out-'));
+    const said = [];
+    const [r] = await runBenchmark(
+      { ...parseArgs(['--model', 'scripted', '--case', 'banana-mystery', ...flags]), url: server.url, out },
+      { ...deps, createModel: knowingModel(dataDir, seen), log: (l) => said.push(l) },
+    );
+    return { r, said, dir: join(out, r.runId), log: readFileSync(join(dataDir, 'test', 'sessions', `${r.sessionId}.jsonl`), 'utf8') };
+  };
+  const seen = [];
+  const plain = await play([], seen);
+  assert.equal(seen.length, 0);
+  assert.equal(existsSync(join(plain.dir, `${plain.r.sessionId}.checks.jsonl`)), false);
+
+  const checked = await play(['--checks'], seen);
+  const checks = lines(join(checked.dir, `${checked.r.sessionId}.checks.jsonl`));
+  assert.deepEqual(checks.map((c) => c.step), [0, 1, 2, 3, 4, 5]);
+  assert.ok(checks.slice(0, -1).every((c) => c.score === 4 && c.total === 4 && c.error === null));
+  assert.equal(checks.at(-1).final, true);
+  assert.equal(checks.at(-1).score, checked.r.score);
+  assert.equal(checks.at(-1).confidence, 'low');
+  assert.ok(checked.r.score < 4, 'the model submitted its own wrong verdict, not the right check');
+  assert.equal(checked.r.steps, plain.r.steps);
+  assert.deepEqual(checked.r.tokens, plain.r.tokens);
+  assert.deepEqual(Object.keys(checked.r).sort(), Object.keys(plain.r).sort());
+
+  const record = readFileSync(checked.r.recordFile, 'utf8');
+  for (const text of [record, checked.log]) for (const secret of [QUESTION, 'CHECK ANSWER']) assert.ok(!text.includes(secret));
+  const types = (log) => log.split('\n').filter(Boolean).map((l) => JSON.parse(l).type);
+  assert.deepEqual(types(checked.log), types(plain.log));
+  // No check ever saw a line of the debrief.
+  const debrief = lines(checked.r.recordFile).find((e) => e.t === 'tool_result' && e.name === 'submit_verdict').text.split('\n').filter((l) => l && !l.startsWith('Coins spent'));
+  assert.ok(debrief.length >= 6);
+  for (const req of seen) {
+    const text = req.messages.map((m) => m.content).join('\n');
+    for (const line of debrief) assert.ok(!text.includes(line), line);
+  }
+  assert.ok(checked.said.some((l) => /checks 4 4 4 4 4 of 4/.test(l)), checked.said.join('\n'));
+});
+
+test('checks: a game without a debrief gets none, and a failing check never stops the run', async (t) => {
+  const { server } = await withServer(t);
+  const out = mkdtempSync(join(tmpdir(), 'player-run-out-'));
+  const said = [];
+  const idle = () => ({ ...scriptedModel({}), chat: async () => ({ content: 'hm', reasoning: null, toolCalls: [], usage: { input: 1, output: 1 }, ms: 1 }) });
+  const [r] = await runBenchmark({ ...parseArgs(['--model', 'scripted', '--case', 'banana-mystery', '--checks', '--max-steps', '2']), url: server.url, out }, { ...deps, createModel: idle, log: (l) => said.push(l) });
+  assert.equal(r.outcome, 'no_verdict');
+  assert.equal(existsSync(join(out, r.runId, `${r.sessionId}.checks.jsonl`)), false);
+  assert.ok(said.some((l) => /no checks/.test(l)), said.join('\n'));
+
+  const broken = (profile) => { const game = scriptedModel(profile); return { ...game, chat: async (req) => { if (JSON.stringify(req.messages).includes(QUESTION)) throw new Error('quota'); return game.chat(req); } }; };
+  const both = await runBenchmark({ ...parseArgs(['--model', 'scripted', '--case', 'banana-mystery', '--checks', '--runs', '2']), url: server.url, out: mkdtempSync(join(tmpdir(), 'player-run-out-')) }, { ...deps, createModel: broken });
+  assert.deepEqual(both.map((x) => x.outcome), ['verdict', 'verdict']);
+});
+
+test('checks: a checks file that cannot be written is logged and never stops the run', async (t) => {
+  const { server } = await withServer(t);
+  for (const flags of [['--runs', '2'], ['--runs', '2', '--concurrency', '2']]) {
+    const out = mkdtempSync(join(tmpdir(), 'player-run-out-'));
+    const said = [];
+    // Each check first puts a folder where the checks file of every finished game goes, so writing that file fails.
+    const blocking = (profile) => {
+      const game = scriptedModel(profile);
+      return { ...game, chat: async (req) => {
+        if (!JSON.stringify(req.messages).includes(QUESTION)) return game.chat(req);
+        const dir = join(out, readdirSync(out)[0]);
+        for (const row of lines(join(dir, 'summary.jsonl'))) mkdirSync(join(dir, `${row.sessionId}.checks.jsonl`), { recursive: true });
+        return { toolCalls: [], usage: {} };
+      } };
+    };
+    const results = await runBenchmark({ ...parseArgs(['--model', 'scripted', '--case', 'banana-mystery', '--checks', ...flags]), url: server.url, out }, { ...deps, createModel: blocking, log: (l) => said.push(l) });
+    assert.deepEqual(results.map((r) => r.outcome), ['verdict', 'verdict']);
+    assert.equal(said.filter((l) => /checks failed/.test(l)).length, 2, said.join('\n'));
+    assert.equal(lines(join(out, results[0].runId, 'summary.jsonl')).length, 2);
+  }
+});
+
+test('checks: an answer that breaks the traveller count gets no score', async (t) => {
+  const { server } = await withServer(t);
+  const out = mkdtempSync(join(tmpdir(), 'player-run-out-'));
+  // Plays a verdict the game accepts (one traveller), then answers every check with no traveller.
+  const nobody = (profile) => {
+    const game = scriptedModel(profile);
+    return { ...game, chat: async (req) => {
+      if (!JSON.stringify(req.messages).includes(QUESTION)) {
+        const reply = await game.chat(req);
+        const [c] = reply.toolCalls;
+        if (c.name !== 'submit_verdict') return reply;
+        const roles = Object.fromEntries(Object.keys(c.args.roles).map((n, i) => [n, i ? 'local' : 'traveler']));
+        return { ...reply, toolCalls: [{ ...c, args: { ...c.args, roles } }] };
+      }
+      const roles = req.tools[0].parameters.properties.roles.properties;
+      return { toolCalls: [{ name: 'submit_verdict', args: { roles: Object.fromEntries(Object.keys(roles).map((n) => [n, 'local'])), confidence: 'low' } }], usage: {} };
+    } };
+  };
+  const [r] = await runBenchmark({ ...parseArgs(['--model', 'scripted', '--case', 'renaissance-traveler', '--checks']), url: server.url, out }, { ...deps, createModel: nobody });
+  assert.equal(r.outcome, 'verdict');
+  const checks = lines(join(out, r.runId, `${r.sessionId}.checks.jsonl`)).filter((c) => !c.final);
+  assert.ok(checks.length > 0);
+  for (const c of checks) assert.deepEqual([c.score, c.error], [null, 'no usable answer: exactly 1 traveler wanted, 0 picked']);
+});
+
+test('checks: with games in parallel they wait until every game is over', async (t) => {
+  const { server } = await withServer(t);
+  const order = [];
+  const tracked = (profile) => {
+    const game = scriptedModel(profile);
+    return { ...game, chat: async (req) => {
+      const check = JSON.stringify(req.messages).includes(QUESTION);
+      order.push(check ? 'check' : 'game');
+      return check ? { toolCalls: [], usage: {} } : game.chat(req);
+    } };
+  };
+  const run = async (...flags) => {
+    order.length = 0;
+    const out = mkdtempSync(join(tmpdir(), 'player-run-out-'));
+    const results = await runBenchmark({ ...parseArgs(['--model', 'scripted', '--case', 'banana-mystery', '--checks', ...flags]), url: server.url, out }, { ...deps, createModel: tracked });
+    for (const r of results) assert.equal(lines(join(out, r.runId, `${r.sessionId}.checks.jsonl`)).length, r.steps + 1);
+  };
+  await run('--runs', '3', '--concurrency', '2');
+  assert.ok(order.lastIndexOf('game') < order.indexOf('check'), order.join(' '));
+  await run('--runs', '2');
+  assert.ok(order.lastIndexOf('game') > order.indexOf('check'), 'one game at a time: each game is checked before the next starts');
+});
+
+test('checks: a game the factory clock closed is checked, without a submission', async (t) => {
+  const { server } = await withServer(t, { ARBITER_DEV_TOOLS: '1', ARBITER_DEADLINE_SECONDS: '1' });
+  const out = mkdtempSync(join(tmpdir(), 'player-run-out-'));
+  const slow = (profile) => {
+    const game = scriptedModel(profile);
+    return { ...game, chat: async (req) => {
+      if (JSON.stringify(req.messages).includes(QUESTION)) {
+        const roles = req.tools[0].parameters.properties.roles.properties;
+        return { toolCalls: [{ name: 'submit_verdict', args: { roles: Object.fromEntries(Object.keys(roles).map((n) => [n, 'neutral'])), confidence: 'low' } }], usage: {} };
+      }
+      await new Promise((r) => setTimeout(r, 400));
+      return game.chat(req);
+    } };
+  };
+  const [r] = await runBenchmark({ ...parseArgs(['--model', 'scripted', '--case', 'factory-escape', '--checks']), url: server.url, out }, { ...deps, createModel: slow });
+  assert.equal(r.outcome, 'closed');
+  assert.equal(r.score, 0);
+  const checks = lines(join(out, r.runId, `${r.sessionId}.checks.jsonl`));
+  assert.deepEqual(checks.map((c) => c.step), Array.from({ length: r.steps }, (_, i) => i));
+  assert.ok(checks.every((c) => c.score === 3 && c.total === 5 && !c.final));
 });

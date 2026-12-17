@@ -1,9 +1,10 @@
 // CLI: an LLM plays the game cases over HTTP and writes records plus a summary.
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { replayKey } from '../server/replay.mjs';
+import { checkGame } from './checks.mjs';
 import { createClient } from './client.mjs';
 import { createEnv } from './env.mjs';
 import { createModel, loadProfile } from './model.mjs';
@@ -34,6 +35,7 @@ const FLAGS = {
   '--profiles': ['profiles', 'string'],
   '--team': ['team', 'string'],
   '--keep': ['keep', 'bool'],
+  '--checks': ['checks', 'bool'],
 };
 
 export function parseArgs(argv) {
@@ -124,6 +126,9 @@ export async function runBenchmark(options, deps = {}) {
     }
 
     const results = [];
+    // Games in parallel share the endpoint, so their checks wait until no game is left that they could slow down.
+    const parallel = Math.min(opts.concurrency, jobs.length) > 1;
+    const waiting = [];
     async function playOne({ caseId, n }) {
       let file = null;
       const pending = [];
@@ -137,19 +142,23 @@ export async function runBenchmark(options, deps = {}) {
         else pending.push(event);
       };
       let result;
+      let check = async () => null;
       try {
         const client = createClient({ baseUrl, accessCode, team: opts.team ? `${opts.team} ${n}` : undefined, fetch: fetchFn });
         await client.open();
         const gameEnv = createEnv({ client, player: opts.model, team: Boolean(opts.team) });
         const model = make(profile, { fetch: fetchFn });
+        const turns = [];
         result = await playGame({
           env: gameEnv,
           model,
           caseId,
           maxSteps: opts.maxSteps,
           record,
+          ...(opts.checks ? { onTurn: (turn) => turns.push(turn) } : {}),
           meta: { runId, model: opts.model, protocol: profile.protocol ?? 'native' },
         });
+        check = () => checkGame({ turns, model, env: gameEnv, result, maxSteps: opts.maxSteps });
       } catch (err) {
         // Setup failed before the game began: keep a record and a summary row.
         const message = err instanceof Error ? err.message : String(err);
@@ -169,7 +178,22 @@ export async function runBenchmark(options, deps = {}) {
       const score = row.score === null ? '-' : `${row.score}/${row.total}`;
       log(`${caseId} #${n}: ${row.outcome} score ${score} steps ${row.steps}${row.error ? ` error ${row.error}` : ''}`);
       if (replay) log(`Replay: ${replay}`);
+      if (opts.checks && parallel) waiting.push(() => saveChecks(row, n, check));
+      else if (opts.checks) await saveChecks(row, n, check);
       return row;
+    }
+
+    // Runs after the summary row is written, so an interrupted or failed check never loses a finished game.
+    async function saveChecks({ caseId, sessionId }, n, check) {
+      try {
+        const checks = await check();
+        if (!checks) return log(`${caseId} #${n}: no checks, the game never showed the real roles`);
+        writeFileSync(join(runDir, `${sessionId}.checks.jsonl`), checks.map((c) => `${JSON.stringify(c)}\n`).join(''));
+        const scores = checks.filter((c) => !c.final).map((c) => c.score ?? '-');
+        log(`${caseId} #${n}: checks ${scores.join(' ')} of ${checks[0].total}`);
+      } catch (err) {
+        log(`${caseId} #${n}: checks failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
 
     let next = 0;
@@ -177,6 +201,7 @@ export async function runBenchmark(options, deps = {}) {
       while (next < jobs.length) await playOne(jobs[next++]);
     };
     await Promise.all(Array.from({ length: Math.min(opts.concurrency, jobs.length) }, worker));
+    for (const save of waiting) await save();
     log(`Summary: ${summaryFile}`);
     if (opts.keep) {
       for (const r of results) if (r.replay) log(`Replay: ${r.replay}`);

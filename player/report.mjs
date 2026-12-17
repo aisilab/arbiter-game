@@ -1,4 +1,4 @@
-// Compare LLM player games with human games. Reads only summary.jsonl and session logs.
+// Compare LLM player games with human games. Reads only summary.jsonl, the checks files next to it and session logs.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +18,11 @@ function parseLines(file) {
 
 export function readRuns(dir) {
   const file = join(dir, 'summary.jsonl');
-  return existsSync(file) ? parseLines(file) : [];
+  if (!existsSync(file)) return [];
+  return parseLines(file).map((game) => {
+    const checks = game.sessionId ? join(dir, `${game.sessionId}.checks.jsonl`) : null;
+    return checks && existsSync(checks) ? { ...game, checks: parseLines(checks) } : game;
+  });
 }
 
 export function readHumans(dir, options = {}) {
@@ -61,6 +65,56 @@ function median(xs) {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
+// What one game's checks say. `points` are the scored lines in turn order; the model's own submission is the last one.
+function readChecks(game) {
+  const points = game.checks.filter((c) => typeof c.score === 'number').sort((a, b) => a.step - b.step);
+  const right = (c) => c.total > 0 && c.score === c.total;
+  const submission = points.find((c) => c.final);
+  let settled = null;
+  for (const c of [...points].reverse()) {
+    if (!right(c)) break;
+    settled = c.step;
+  }
+  return {
+    points,
+    firstRight: points.find(right)?.step ?? null,
+    settled,
+    // Turns played after the answer had settled, without the turn that submitted it.
+    extraTurns: settled !== null && submission ? Math.max(0, submission.step - settled - 1) : null,
+    submitted: submission?.score ?? null,
+    lost: !(submission && right(submission)) && points.some((c) => !c.final && right(c)),
+  };
+}
+
+function meanOf(scores) {
+  const known = scores.filter((s) => s !== null);
+  return { score: known.length ? mean(known) : null, games: known.length };
+}
+
+function checkSummary(games) {
+  const read = games.map(readChecks);
+  const asked = games.flatMap((g) => g.checks.filter((c) => !c.final));
+  const last = Math.max(...games.flatMap((g) => g.checks.map((c) => c.step)));
+  const some = (key) => {
+    const values = read.map((r) => r[key]).filter((v) => v !== null);
+    return { median: values.length ? median(values) : null, games: values.length };
+  };
+  return {
+    games: games.length,
+    // A game keeps its last usable score until it gives a new one, also after it has finished,
+    // so a turn leaves out only the games that have not given any usable answer yet.
+    curve: Array.from({ length: last + 1 }, (_, turn) => ({ turn, ...meanOf(read.map((r) => r.points.findLast((c) => c.step <= turn)?.score ?? null)) })),
+    submitted: meanOf(read.map((r) => r.submitted)),
+    firstRight: some('firstRight'),
+    settled: some('settled'),
+    extraTurns: some('extraTurns'),
+    lost: read.filter((r) => r.lost).length,
+    asked: asked.length,
+    noAnswer: asked.filter((c) => typeof c.score !== 'number').length,
+    meanTokens: asked.reduce((sum, c) => sum + num(c.usage?.input) + num(c.usage?.output), 0) / games.length,
+  };
+}
+
 export function buildReport({ players = [], humans = [] } = {}) {
   const groups = new Map();
   const add = (game, who) => {
@@ -72,6 +126,7 @@ export function buildReport({ players = [], humans = [] } = {}) {
   for (const g of humans) add(g, 'humans');
   const rows = [...groups.values()].map(({ caseId, contentHash, who, games }) => {
     const total = Math.max(...games.map((g) => num(g.total)));
+    const checked = games.filter((g) => g.checks?.length);
     return {
       caseId,
       contentHash,
@@ -84,6 +139,7 @@ export function buildReport({ players = [], humans = [] } = {}) {
       meanAsks: mean(games.map((g) => num(g.asks))),
       medianSeconds: median(games.map((g) => num(g.ms) / 1000)),
       meanTokens: mean(games.map((g) => num(g.tokens?.input) + num(g.tokens?.output))),
+      ...(checked.length ? { checks: checkSummary(checked) } : {}),
     };
   });
   const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -95,12 +151,20 @@ export function buildReport({ players = [], humans = [] } = {}) {
   );
 }
 
+const f1 = (n) => (Math.round(n * 10) / 10).toString();
+const caseLabel = (r) => `${r.caseId}@${String(r.contentHash ?? '').slice(0, 8)}`;
+
+function grid(header, body) {
+  const widths = header.map((h, i) => Math.max(h.length, ...body.map((b) => b[i].length)));
+  const line = (cells) => cells.map((c, i) => c.padEnd(widths[i])).join('  ').trimEnd();
+  return [line(header), ...body.map(line)].join('\n');
+}
+
 export function formatTable(rows) {
   if (!rows.length) return 'No games.';
-  const f1 = (n) => (Math.round(n * 10) / 10).toString();
   const header = ['case', 'who', 'games', 'score', 'solved', 'coins', 'questions', 'time', 'tokens'];
   const body = rows.map((r) => [
-    `${r.caseId}@${String(r.contentHash ?? '').slice(0, 8)}`,
+    caseLabel(r),
     r.who,
     String(r.games),
     `${f1(r.meanScore)}/${r.total}`,
@@ -110,9 +174,34 @@ export function formatTable(rows) {
     `${Math.round(r.medianSeconds)}s`,
     String(Math.round(r.meanTokens)),
   ]);
-  const widths = header.map((h, i) => Math.max(h.length, ...body.map((b) => b[i].length)));
-  const line = (cells) => cells.map((c, i) => c.padEnd(widths[i])).join('  ').trimEnd();
-  return [line(header), ...body.map(line)].join('\n');
+  return grid(header, body);
+}
+
+// The score after each turn, for the rows that have checks. Empty when none has.
+export function formatChecks(rows) {
+  const checked = rows.filter((r) => r.checks);
+  if (!checked.length) return '';
+  const longest = Math.max(...checked.map((r) => r.checks.curve.length - 1));
+  const turns = [0, 1, 2, 3, 5, 10, 20].filter((t) => t <= longest);
+  const header = ['case', 'who', 'checked', ...turns.map((t) => (t ? String(t) : 'turn 0')), 'submitted', 'first right', 'settled', 'extra turns', 'right, then lost', 'no answer'];
+  const body = checked.map(({ checks, ...r }) => {
+    const of = (games) => ` (${games}/${checks.games})`;
+    const score = ({ score: s, games }, always) => (s === null ? '-' : `${f1(s)}/${r.total}${always || games < checks.games ? of(games) : ''}`);
+    const when = ({ median: turn, games }) => (turn === null ? '-' : `${f1(turn)}${of(games)}`);
+    return [
+      caseLabel(r),
+      r.who,
+      `${checks.games}/${r.games}`,
+      ...turns.map((t) => score(checks.curve[t] ?? checks.curve.at(-1))),
+      score(checks.submitted, true),
+      when(checks.firstRight),
+      when(checks.settled),
+      checks.extraTurns.median === null ? '-' : f1(checks.extraTurns.median),
+      String(checks.lost),
+      String(checks.noAnswer),
+    ];
+  });
+  return grid(header, body);
 }
 
 export function readVoids(file) {
@@ -144,6 +233,8 @@ export function main(argv) {
   const voids = voidsFile ? readVoids(voidsFile) : [];
   const rows = buildReport({ players: readRuns(runs), humans: humansDir ? readHumans(humansDir, { voids }) : [] });
   console.log(formatTable(rows));
+  const checks = formatChecks(rows);
+  if (checks) console.log(`\nScore after each turn\n${checks}`);
   writeFileSync(join(runs, 'report.json'), `${JSON.stringify(rows, null, 2)}\n`);
 }
 

@@ -38,6 +38,28 @@ export function createEnv({ client, player, team = false } = {}) {
   const unknown = (value) => refusal(`unknown character "${typeof value === 'string' ? value : ''}". Use one of: ${listed()}.`);
   const failure = (res) => res.data?.error || `the game answered ${res.status}.`;
 
+  // Roles keyed by character name or id, to roles keyed by id. `stray` is the first key that names nobody.
+  function picks(roles) {
+    const byId = {};
+    let stray;
+    for (const [key, role] of Object.entries(roles)) {
+      const id = resolve(key);
+      if (id) byId[id] = role;
+      else stray ??= key;
+    }
+    return { byId, stray };
+  }
+
+  // What the player checks in a verdict before the game sees it. `why` names the problem (null when there is none),
+  // `stray` is a key that names no character, and `byId` holds the roles keyed by character id.
+  function verdictArgs({ roles, confidence } = {}) {
+    if (typeof confidence !== 'string' || !Object.hasOwn(CONFIDENCE, confidence)) return { why: 'confidence must be low, medium or high.' };
+    if (!roles || typeof roles !== 'object' || Array.isArray(roles)) return { why: 'roles must give a role for every character.' };
+    const { byId, stray } = picks(roles);
+    if (stray !== undefined) return { why: `unknown character "${stray}".`, stray };
+    return { why: null, byId };
+  }
+
   // The end of a game: the debrief, or just the summary when the game closed some other way.
   function finish(lead) {
     const debrief = view()?.debrief;
@@ -114,15 +136,10 @@ export function createEnv({ client, player, team = false } = {}) {
   }
 
   async function verdict({ roles, confidence, explanation }) {
-    if (typeof confidence !== 'string' || !Object.hasOwn(CONFIDENCE, confidence)) return refusal('confidence must be low, medium or high.');
-    if (!roles || typeof roles !== 'object' || Array.isArray(roles)) return refusal('roles must give a role for every character.');
-    const byId = {};
-    for (const [key, role] of Object.entries(roles)) {
-      const id = resolve(key);
-      if (!id) return unknown(key);
-      byId[id] = role;
-    }
-    const extra = { roles: byId, confidence: CONFIDENCE[confidence] };
+    const checked = verdictArgs({ roles, confidence });
+    if (checked.stray !== undefined) return unknown(checked.stray);
+    if (checked.why) return refusal(checked.why);
+    const extra = { roles: checked.byId, confidence: CONFIDENCE[confidence] };
     if (typeof explanation === 'string') extra.explanation = explanation.slice(0, EXPLANATION_MAX);
     const res = await client.act('verdict', extra);
     if (res.status !== 200) return refusal(failure(res));
@@ -164,6 +181,21 @@ export function createEnv({ client, player, team = false } = {}) {
     };
   }
 
+  // The real roles, the submitted ones, and the role ids and counts the game demands. Null until the game has closed with a debrief.
+  function ending() {
+    const findings = view()?.debrief?.findings;
+    if (!Array.isArray(findings) || !findings.length) return null;
+    const submitted = session()?.verdict;
+    return {
+      truth: Object.fromEntries(findings.map((f) => [f.character, f.role])),
+      picked: Object.fromEntries(findings.map((f) => [f.character, f.picked ?? null])),
+      roleIds: (view()?.roles || []).map((r) => r.id),
+      counts: Object.fromEntries((view()?.roles || []).filter((r) => typeof r.count === 'number').map((r) => [r.id, r.count])),
+      confidence: Object.keys(CONFIDENCE).find((k) => CONFIDENCE[k] === submitted?.confidence) ?? null,
+      explanation: submitted?.explanation ?? null,
+    };
+  }
+
   // The player's reasoning for the replay. Never throws; false when nothing was posted.
   async function note(noteText) {
     if (typeof noteText !== 'string' || !noteText.trim()) return false;
@@ -175,5 +207,5 @@ export function createEnv({ client, player, team = false } = {}) {
     }
   }
 
-  return { start, tools: () => toolSpecs(view() || {}), call, note, result };
+  return { start, tools: () => toolSpecs(view() || {}), call, note, result, verdictArgs, ending };
 }

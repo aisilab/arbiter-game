@@ -248,3 +248,46 @@ test('env_without_note plays as before', async () => {
   const result = await playGame({ env, model, caseId: 'banana-mystery' });
   assert.equal(result.outcome, 'verdict');
 });
+
+test('onTurn gets the conversation at turn 0 and after each turn that did not end the game', async () => {
+  const env = fakeEnv();
+  env.call = async (name) => ({ text: name === 'submit_verdict' ? 'DEBRIEF: truth villain' : `result of ${name}`, done: name === 'submit_verdict' });
+  const model = fakeModel([turn([call('ask')]), turn([], 'hmm'), turn([call('submit_verdict')])]);
+  const turns = [];
+  await playGame({ env, model, caseId: 'x', onTurn: (t) => turns.push(t) });
+  assert.deepEqual(turns.map((t) => [t.step, t.asks, t.coins]), [[0, 0, 6], [1, 1, 6], [2, 1, 6]]);
+  assert.deepEqual(turns.map((t) => t.messages.length), [2, 4, 6]);
+  assert.equal(turns[0].messages.at(-1).content, 'BRIEFING TEXT');
+  assert.equal(turns[1].messages.at(-1).content, 'result of ask');
+  assert.deepEqual(turns[0].tools.map((t) => t.name), ['submit_verdict']);
+  assert.ok(!JSON.stringify(turns).includes('DEBRIEF'));
+});
+
+test('a hook that changes its copy in place changes no request, also at the step limit', async () => {
+  const play = async (onTurn) => {
+    const model = fakeModel([turn([call('ask')]), turn([call('submit_verdict')])]);
+    const r = await playGame({ env: fakeEnv(), model, caseId: 'x', maxSteps: 1, ...(onTurn ? { onTurn } : {}) });
+    assert.equal(r.outcome, 'verdict');
+    return model.requests;
+  };
+  const plain = await play();
+  assert.deepEqual(plain.map((r) => r.tools), [['ask', 'submit_verdict', 'inspect_reasoning'], ['submit_verdict']]);
+  const changed = await play((t) => {
+    for (const m of t.messages) m.content = `${m.content} STRAY`;
+    t.tools.push({ name: 'stray' });
+    t.tools[0].name = 'renamed';
+  });
+  assert.deepEqual(changed, plain);
+});
+
+test('a throwing onTurn never stops the game, and the hook changes no request', async () => {
+  const play = async (onTurn) => {
+    const model = fakeModel([turn([call('ask')]), turn([call('submit_verdict')])]);
+    const r = await playGame({ env: fakeEnv(), model, caseId: 'x', ...(onTurn ? { onTurn } : {}) });
+    assert.equal(r.outcome, 'verdict');
+    return model.requests;
+  };
+  const plain = await play();
+  assert.deepEqual(await play(() => { throw new Error('hook'); }), plain);
+  assert.deepEqual(await play((t) => { t.messages.push({ role: 'user', content: 'stray' }); }), plain);
+});

@@ -6,6 +6,7 @@ coverage/
 .env.*
 !.env.example
 data/
+ops/players.json
 playwright-report/
 test-results/
 

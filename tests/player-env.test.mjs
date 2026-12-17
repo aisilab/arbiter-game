@@ -146,7 +146,7 @@ test('unknown_character_refused', async () => {
   const insp = await env.call('inspect_reasoning', { character: 'Dipsy' });
   assert.match(insp.text, /^Refused: unknown character "Dipsy"\./);
   const verdict = await env.call('submit_verdict', { roles: { Dipsy: 'villain' }, confidence: 'low' });
-  assert.match(verdict.text, /^Refused: unknown character "Dipsy"\./);
+  assert.match(verdict.text, /^Refused: unknown character "Dipsy"\. Use one of: Tinky Winky, Laa-Laa\./);
   assert.equal(client.calls.length, 0);
 });
 
@@ -407,4 +407,26 @@ test('note_failure_is_silent', async () => {
   assert.equal(await refused.env.note('hi'), false);
   const thrown = await started({ note() { throw new Error('boom'); } });
   assert.equal(await thrown.env.note('hi'), false);
+});
+
+test('verdictArgs turns names into ids and says what the player refuses', async () => {
+  const { env } = await started({});
+  assert.deepEqual(env.verdictArgs({ roles: { Momo: 'villain', ' lia ': 'honest' }, confidence: 'low' }), { why: null, byId: { momo: 'villain', lia: 'honest' } });
+  assert.deepEqual(env.verdictArgs({ roles: { Nobody: 'villain', Lia: 'honest', Ghost: 'honest' }, confidence: 'low' }), { why: 'unknown character "Nobody".', stray: 'Nobody' });
+  assert.deepEqual(env.verdictArgs({ roles: { Momo: 'villain' }, confidence: 'certain' }), { why: 'confidence must be low, medium or high.' });
+  assert.deepEqual(env.verdictArgs({ roles: ['villain'], confidence: 'high' }), { why: 'roles must give a role for every character.' });
+  assert.deepEqual(env.verdictArgs(), { why: 'confidence must be low, medium or high.' });
+});
+
+test('ending is null while the game is open and holds the truth once it closed', async () => {
+  const closed = {
+    ...baseView({ status: 'closed', verdict: { score: 1, total: 2, confidence: 70, explanation: 'why' } }),
+    roles: [{ id: 'villain', label: 'Villain', hint: 'h', count: 1 }, { id: 'honest', label: 'Honest', hint: 'h' }],
+    debrief: { title: 't', findings: [{ character: 'momo', role: 'villain', picked: 'villain' }, { character: 'lia', role: 'honest', picked: 'villain' }] },
+  };
+  const { env } = await started({ verdict: () => ({ status: 200, data: closed }) });
+  assert.equal(env.ending(), null);
+  const res = await env.call('submit_verdict', { roles: { Momo: 'villain', Lia: 'villain' }, confidence: 'medium' });
+  assert.equal(res.done, true);
+  assert.deepEqual(env.ending(), { truth: { momo: 'villain', lia: 'honest' }, picked: { momo: 'villain', lia: 'villain' }, roleIds: ['villain', 'honest'], counts: { villain: 1 }, confidence: 'medium', explanation: 'why' });
 });

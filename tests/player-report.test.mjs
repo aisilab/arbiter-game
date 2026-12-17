@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { buildReport, formatTable, readHumans, readRuns } from '../player/report.mjs';
+import { buildReport, formatChecks, formatTable, readHumans, readRuns } from '../player/report.mjs';
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'player-report-'));
 const jsonl = (events) => `${events.map((e) => JSON.stringify(e)).join('\n')}\n`;
@@ -144,4 +144,61 @@ test('voids_file_malformed', () => {
   const r = spawnSync(process.execPath, [new URL('../player/report.mjs', import.meta.url).pathname, '--runs', dir, '--humans', dir, '--voids', bad], { encoding: 'utf8' });
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /bad-voids\.json/);
+});
+
+// Checks from a list of scores (null = no answer); the last one is the submission unless the game was closed by the clock.
+const checksOf = (scores, { total = 4, submitted = true } = {}) =>
+  scores.map((score, step) => ({ t: 'check', step, score, total, usage: { input: 10, output: 5 }, ...(submitted && step === scores.length - 1 ? { final: true, usage: null } : {}) }));
+const checkedGame = (scores, options = {}) => ({ caseId: 'c1', contentHash: 'h1', model: 'm', score: options.submitted === false ? 0 : scores.at(-1), total: 4, coins: 0, ms: 1000, checks: checksOf(scores, options) });
+
+test('checks: a finished game keeps its last score in later turns', () => {
+  const [row] = buildReport({ players: [checkedGame([1, 4, 4]), checkedGame([1, 2, 2, 3, 2])] });
+  assert.deepEqual(row.checks.curve, [
+    { turn: 0, score: 1, games: 2 }, { turn: 1, score: 3, games: 2 }, { turn: 2, score: 3, games: 2 }, { turn: 3, score: 3.5, games: 2 }, { turn: 4, score: 3, games: 2 },
+  ]);
+  assert.deepEqual(row.checks.submitted, { score: 3, games: 2 });
+  assert.equal(row.checks.games, 2);
+});
+
+test('checks: first right, settled, extra turns and lost', () => {
+  const one = (scores, options) => { const c = buildReport({ players: [checkedGame(scores, options)] })[0].checks; return [c.firstRight, c.settled, c.extraTurns, c.lost].map((x) => x?.median !== undefined ? x.median : x); };
+  assert.deepEqual(one([1, 4, 4, 4, 4]), [1, 1, 2, 0]); // knew after turn 1, played turns 2 and 3, submitted on turn 4
+  assert.deepEqual(one([1, 4, 2, 4, 4]), [1, 3, 0, 0]); // changed its mind once
+  assert.deepEqual(one([1, 2, 4]), [2, 2, 0, 0]); // only the submission was right
+  assert.deepEqual(one([1, 4, 3]), [1, null, null, 1]); // right, then submitted a wrong verdict
+  assert.deepEqual(one([1, 2, 3]), [null, null, null, 0]);
+  assert.deepEqual(one([1, 4, 4], { submitted: false }), [1, 1, null, 1]); // the clock closed it before the model submitted
+  const bare = { ...checkedGame([1, 4, 4], { submitted: false }), score: null, total: null };
+  assert.equal(buildReport({ players: [bare] })[0].checks.lost, 1); // judged from the checks, not from the summary row
+});
+
+test('checks: a turn without an answer keeps the score before it and is counted', () => {
+  const [row] = buildReport({ players: [checkedGame([null, 2, null, 4])] });
+  assert.deepEqual(row.checks.curve, [{ turn: 0, score: null, games: 0 }, { turn: 1, score: 2, games: 1 }, { turn: 2, score: 2, games: 1 }, { turn: 3, score: 4, games: 1 }]);
+  assert.equal(row.checks.noAnswer, 2);
+  assert.equal(row.checks.asked, 3);
+  assert.equal(row.checks.meanTokens, 45);
+});
+
+test('checks: the table shows only rows with checks; runs without checks look as before', () => {
+  const plain = { caseId: 'c0', contentHash: 'h0', model: 'm', score: 1, total: 4, coins: 0, ms: 1000 };
+  const before = buildReport({ players: [plain] });
+  assert.equal('checks' in before[0], false);
+  assert.equal(formatChecks(before), '');
+  const table = formatChecks(buildReport({ players: [plain, checkedGame([1, 4, 4, 4]), { ...checkedGame([1]), checks: undefined }] })).split('\n');
+  assert.equal(table.length, 2);
+  assert.match(table[0], /^case +who +checked +turn 0 +1 +2 +3 +submitted +first right +settled +extra turns +right, then lost +no answer$/);
+  assert.match(table[1], /^c1@h1 +m +1\/2 +1\/4 +4\/4 +4\/4 +4\/4 +4\/4 \(1\/1\) +1 \(1\/1\) +1 \(1\/1\) +1 +0 +0$/);
+});
+
+test('checks: the table says when a score does not cover every checked game', () => {
+  const table = formatChecks(buildReport({ players: [checkedGame([null, 4, 4]), checkedGame([1, 1], { submitted: false })] })).split('\n');
+  assert.match(table[1], /^c1@h1 +m +2\/2 +1\/4 \(1\/2\) +2\.5\/4 +2\.5\/4 +4\/4 \(1\/2\) /);
+});
+
+test('readRuns attaches the checks file of a game', () => {
+  const dir = tmp();
+  writeFileSync(join(dir, 'summary.jsonl'), jsonl([{ sessionId: 's1', model: 'm' }, { sessionId: 's2', model: 'm' }, { sessionId: null, model: 'm' }]));
+  writeFileSync(join(dir, 's1.checks.jsonl'), jsonl(checksOf([1, 4])));
+  assert.deepEqual(readRuns(dir).map((r) => r.checks?.length), [2, undefined, undefined]);
 });

@@ -11,7 +11,9 @@ const SYSTEM_PROMPT = [
 const NUDGE = 'Use a tool. Call submit_verdict when you are ready.';
 const LIMIT = 'Step limit reached. Submit your verdict now.';
 
-export async function playGame({ env, model, caseId, maxSteps = 80, record = () => {}, meta = {} }) {
+// onTurn gets a copy of the conversation at turn 0 and after each turn that did not end the game, so no copy holds the debrief.
+// The copies are deep, so a hook can never change the game's own messages or tools. Copies of one game share message objects.
+export async function playGame({ env, model, caseId, maxSteps = 80, record = () => {}, onTurn = null, meta = {} }) {
   const startedAt = Date.now();
   const emit = (t, fields) => {
     try {
@@ -64,6 +66,19 @@ export async function playGame({ env, model, caseId, maxSteps = 80, record = () 
     ];
     const allTools = env.tools();
     const verdictTools = allTools.filter((t) => t.name === 'submit_verdict');
+    // Messages are only ever appended, so each one is copied once.
+    const copies = [];
+    let toolCopies = null;
+    const mark = () => {
+      if (typeof onTurn !== 'function') return;
+      try {
+        while (copies.length < messages.length) copies.push(structuredClone(messages[copies.length]));
+        toolCopies ??= structuredClone(verdictTools);
+        onTurn({ step: steps, asks, coins: snapshot().coins ?? null, messages: copies.slice(), tools: toolCopies });
+      } catch {
+        // a failing hook must never lose the game
+      }
+    };
 
     // Run one model turn; returns true when the game is over.
     const takeTurn = async (tools, onlyVerdict) => {
@@ -108,7 +123,11 @@ export async function playGame({ env, model, caseId, maxSteps = 80, record = () 
     };
 
     let over = false;
-    while (!over && steps < maxSteps) over = await takeTurn(allTools, false);
+    mark();
+    while (!over && steps < maxSteps) {
+      over = await takeTurn(allTools, false);
+      if (!over) mark();
+    }
     if (!over) {
       messages.push({ role: 'user', content: LIMIT });
       await takeTurn(verdictTools, true);
