@@ -166,8 +166,11 @@ test('unknown name is named', () => {
 });
 
 test('example file loads', () => {
-  const env = { ARBITER_LLM_API_KEY: 'a', PLAYER_QWEN_KEY: 'b', PLAYER_FRONTIER_KEY: 'c' };
-  for (const name of ['sdu-glm', 'sdu-deepseek', 'qwen', 'frontier']) assert.equal(loadProfile('ops/players.example.json', name, env).name, name);
+  const env = { ARBITER_LLM_API_KEY: 'a', PLAYER_QWEN_KEY: 'b', PLAYER_FRONTIER_KEY: 'c', PLAYER_UCLOUD_KEY: 'none' };
+  const names = ['sdu-glm', 'sdu-deepseek', 'sdu-glm53', 'sdu-glm-t1', 'sdu-deepseek-t1', 'sdu-glm53-t1', 'ucloud-gemma26b-t1', 'ucloud-gemma31b-t1', 'ucloud-mimir-t1', 'qwen', 'frontier'];
+  for (const name of names) assert.equal(loadProfile('ops/players.example.json', name, env).name, name);
+  for (const name of names.filter((n) => n.endsWith('-t1'))) assert.equal(loadProfile('ops/players.example.json', name, env).temperature, 1);
+  assert.equal(loadProfile('ops/players.example.json', 'ucloud-gemma26b-t1', env).protocol, 'text');
   assert.equal(loadProfile('ops/players.example.json', 'qwen', env).reasoningEffort, null);
 });
 

@@ -101,6 +101,7 @@ Walk with WASD or the arrow keys, and press E or Space next to a monkey, the sig
 An LLM can play the cases as the Arbiter, over the same HTTP API a browser uses (`player/`). It uses the five tools (`ask`, `inspect_reasoning`, `let_them_talk`, `read_evidence`, `submit_verdict`) and never reads server files.
 
 1. Copy [ops/players.example.json](../ops/players.example.json) to `ops/players.json` and keep the entries you need. Each entry is an endpoint (`name`, `baseUrl`, `model`, `keyEnv`, ...) plus an optional `protocol` (`native` tool calling, the default, or `text` for models that reply with one JSON object). `keyEnv` names the environment variable that holds the key, so keys never live in the file. Put keys in `.env`.
+   The `-t1` profiles (temperature 1) are the ones used for the December 2026 benchmark. The `ucloud-*` profiles use the self-hosted vLLM server on UCloud. It needs no key, so set `PLAYER_UCLOUD_KEY=none`. It has no native tool calling, so these profiles use the `text` protocol.
 2. Run against a server that is already up, or let the command start its own with `--serve`:
 
 ```

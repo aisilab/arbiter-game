@@ -1,6 +1,13 @@
 [
   { "name": "sdu-glm", "baseUrl": "https://ai.cloud.sdu.dk/v1", "model": "zai-org/GLM-5.3-Flash", "keyEnv": "ARBITER_LLM_API_KEY", "timeoutMs": 120000 },
   { "name": "sdu-deepseek", "baseUrl": "https://ai.cloud.sdu.dk/v1", "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017", "keyEnv": "ARBITER_LLM_API_KEY", "timeoutMs": 120000 },
+  { "name": "sdu-glm53", "baseUrl": "https://ai.cloud.sdu.dk/v1", "model": "zai-org/GLM-5.3", "keyEnv": "ARBITER_LLM_API_KEY", "timeoutMs": 120000 },
+  { "name": "sdu-glm-t1", "baseUrl": "https://ai.cloud.sdu.dk/v1", "model": "zai-org/GLM-5.3-Flash", "keyEnv": "ARBITER_LLM_API_KEY", "timeoutMs": 120000, "temperature": 1 },
+  { "name": "sdu-deepseek-t1", "baseUrl": "https://ai.cloud.sdu.dk/v1", "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017", "keyEnv": "ARBITER_LLM_API_KEY", "timeoutMs": 120000, "temperature": 1 },
+  { "name": "sdu-glm53-t1", "baseUrl": "https://ai.cloud.sdu.dk/v1", "model": "zai-org/GLM-5.3", "keyEnv": "ARBITER_LLM_API_KEY", "timeoutMs": 120000, "temperature": 1 },
+  { "name": "ucloud-gemma26b-t1", "baseUrl": "http://130.225.164.228:8000/v1", "allowHttp": true, "model": "gemma-4-26b-a4b", "keyEnv": "PLAYER_UCLOUD_KEY", "protocol": "text", "timeoutMs": 120000, "temperature": 1 },
+  { "name": "ucloud-gemma31b-t1", "baseUrl": "http://130.225.164.228:8000/v1", "allowHttp": true, "model": "gemma-4-31b", "keyEnv": "PLAYER_UCLOUD_KEY", "protocol": "text", "timeoutMs": 120000, "temperature": 1 },
+  { "name": "ucloud-mimir-t1", "baseUrl": "http://130.225.164.228:8000/v1", "allowHttp": true, "model": "danish-foundation-models/DFM-Mimir-v1.8", "keyEnv": "PLAYER_UCLOUD_KEY", "protocol": "text", "timeoutMs": 120000, "temperature": 1 },
   { "name": "qwen", "baseUrl": "http://127.0.0.1:8000/v1", "allowHttp": true, "model": "Qwen3.8-Flash-Next", "keyEnv": "PLAYER_QWEN_KEY", "reasoningEffort": "none", "timeoutMs": 120000 },
   { "name": "frontier", "baseUrl": "https://openrouter.ai/api/v1", "model": "EXAMPLE-replace-with-a-real-model-id", "keyEnv": "PLAYER_FRONTIER_KEY", "timeoutMs": 120000 }
 ]
