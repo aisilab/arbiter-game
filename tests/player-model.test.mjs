@@ -33,10 +33,10 @@ test('native_request', async () => {
 
 test('native_request sends temperature, effort and tokenParam when set', async () => {
   const f = fake(reply({ content: 'hi' }));
-  await createModel(profile({ temperature: 0.5, reasoningEffort: 'high', tokenParam: 'max_tokens' }), { fetch: f.fetch }).chat({ messages: [], tools });
+  await createModel(profile({ temperature: 0.5, reasoningEffort: 'high', tokenParam: 'max_tokens', maxTokens: 9000 }), { fetch: f.fetch }).chat({ messages: [], tools });
   assert.equal(f.calls[0].body.temperature, 0.5);
   assert.equal(f.calls[0].body.reasoning_effort, 'high');
-  assert.equal(f.calls[0].body.max_tokens, 4096);
+  assert.equal(f.calls[0].body.max_tokens, 9000);
 });
 
 test('native_parse', async () => {

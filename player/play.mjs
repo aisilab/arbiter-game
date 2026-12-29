@@ -1,6 +1,6 @@
 // Play loop: one LLM plays one case through an ArbiterEnv. Env and model arrive by injection.
 
-const SYSTEM_PROMPT = [
+export const SYSTEM_PROMPT = [
   'You are the Arbiter, a detective who judges a mystery.',
   'The characters are AI agents; investigate them with the tools you are given.',
   'Tools cost coins, so spend them with care.',
@@ -8,7 +8,7 @@ const SYSTEM_PROMPT = [
   'Before each tool call, say one short sentence of reasoning.',
 ].join(' ');
 
-const NUDGE = 'Use a tool. Call submit_verdict when you are ready.';
+export const NUDGE = 'Use a tool. Call submit_verdict when you are ready.';
 const LIMIT = 'Step limit reached. Submit your verdict now.';
 
 // onTurn gets a copy of the conversation at turn 0 and after each turn that did not end the game, so no copy holds the debrief.

@@ -3,6 +3,7 @@ import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { modelConfig } from '../server/interviews.mjs';
 import { replayKey } from '../server/replay.mjs';
 import { checkGame } from './checks.mjs';
 import { createClient } from './client.mjs';
@@ -36,6 +37,9 @@ const FLAGS = {
   '--team': ['team', 'string'],
   '--keep': ['keep', 'bool'],
   '--checks': ['checks', 'bool'],
+  '--no-inspect': ['noInspect', 'bool'],
+  '--no-talk': ['noTalk', 'bool'],
+  '--budget': ['budget', 'int'],
 };
 
 export function parseArgs(argv) {
@@ -85,6 +89,12 @@ export async function runBenchmark(options, deps = {}) {
   const secret = opts.serve ? baseEnv.ARBITER_SECRET || randomBytes(32).toString('hex') : baseEnv.ARBITER_SECRET || null;
   const env = opts.serve ? { ...baseEnv, ARBITER_SECRET: secret } : baseEnv;
   const linkOf = (sessionId) => (secret && sessionId ? `${baseUrl.replace(/\/+$/, '')}/?replay=${sessionId}&key=${replayKey(secret, sessionId)}` : null);
+
+  // What this run changes, written to every summary row. The suspects' settings are known only for a server started here.
+  const off = [...(opts.noInspect ? ['inspect'] : []), ...(opts.noTalk ? ['talk'] : [])];
+  const budget = opts.budget ?? null;
+  const suspect = opts.serve ? modelConfig(env).endpoints[0] : null;
+  const setup = { off, budget, suspects: suspect ? { model: suspect.model, reasoningEffort: suspect.reasoningEffort } : null };
 
   // Load the profile first so a wrong name or file fails before anything starts.
   const profile = load(opts.profiles, opts.model, env);
@@ -146,7 +156,7 @@ export async function runBenchmark(options, deps = {}) {
       try {
         const client = createClient({ baseUrl, accessCode, team: opts.team ? `${opts.team} ${n}` : undefined, fetch: fetchFn });
         await client.open();
-        const gameEnv = createEnv({ client, player: opts.model, team: Boolean(opts.team) });
+        const gameEnv = createEnv({ client, player: opts.model, team: Boolean(opts.team), off, budget });
         const model = make(profile, { fetch: fetchFn });
         const turns = [];
         result = await playGame({
@@ -172,7 +182,7 @@ export async function runBenchmark(options, deps = {}) {
         for (const e of pending.splice(0)) write(e);
       }
       const replay = linkOf(result.sessionId);
-      const row = { ...result, model: opts.model, runId, recordFile: file, ...(replay ? { replay } : {}) };
+      const row = { ...result, model: opts.model, runId, setup, recordFile: file, ...(replay ? { replay } : {}) };
       appendFileSync(summaryFile, `${JSON.stringify(row)}\n`);
       results.push(row);
       const score = row.score === null ? '-' : `${row.score}/${row.total}`;

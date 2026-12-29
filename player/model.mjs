@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { loadEndpoints } from '../server/interviews.mjs';
 
+// The limit of one reply, reasoning included. A profile can raise it with maxTokens.
 const MAX_TOKENS = 4096;
 const RETRIES = 3;
 
@@ -56,7 +57,7 @@ export function createModel(profile, { fetch: fetchFn = globalThis.fetch, sleep 
   let counter = 0;
 
   function requestBody({ messages, tools }) {
-    const body = { model: profile.model, messages, [profile.tokenParam ?? 'max_completion_tokens']: MAX_TOKENS };
+    const body = { model: profile.model, messages, [profile.tokenParam ?? 'max_completion_tokens']: profile.maxTokens ?? MAX_TOKENS };
     if (profile.temperature != null) body.temperature = profile.temperature;
     if (profile.reasoningEffort != null) body.reasoning_effort = profile.reasoningEffort;
     if (text) {

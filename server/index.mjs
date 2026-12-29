@@ -323,7 +323,8 @@ export function boardUrlOf(base, port) {
   return `http://127.0.0.1:${port ?? 3001}/?view=board`;
 }
 
-export async function startServer(rawEnv = process.env, { publicDir = resolve(root, 'dist') } = {}) {
+// `shuffle` replaces the random deal, to open a case again with a known cast.
+export async function startServer(rawEnv = process.env, { publicDir = resolve(root, 'dist'), shuffle = undefined } = {}) {
   const mapped = withLegacyEnv(rawEnv);
   const env = mapped.env;
   const warning = legacyWarning(mapped);
@@ -362,6 +363,7 @@ export async function startServer(rawEnv = process.env, { publicDir = resolve(ro
   const uiDefaults = loadUiDefaults(join(root, 'client', 'text'));
   const content = createContentStore({ cases, dataDir: paths.root, contentDir, uiDefaults, worlds });
   const investigations = new Investigations({
+    shuffle,
     dataDir, config, router, content, dev: devTools(env), meta: { env: envName, ...appVersion(env), endpointsHash: config.endpointsHash },
     onEvent: e => { observeGameEvent(metrics, e); feed('observeGame', e); try { board.observe(e); } catch { /* the board must not affect games */ } },
   });

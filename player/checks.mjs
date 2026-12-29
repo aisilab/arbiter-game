@@ -37,7 +37,7 @@ export function whyRefused(roles, truth, { roleIds = [], counts = {} } = {}) {
   return null;
 }
 
-async function checkTurn({ step, asks, coins, messages, tools }, { model, env, truth, rules }) {
+export async function checkTurn({ step, asks, coins, messages, tools }, { model, env, truth, rules }) {
   const started = Date.now();
   const usage = { input: 0, output: 0 };
   const line = (fields) => ({ t: 'check', step, asks, coins, ...fields, usage, ms: Date.now() - started });
