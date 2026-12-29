@@ -1,14 +1,23 @@
 // Hidden checks: once a game has closed, ask the model what it would have submitted at each turn.
 // Every question goes to a copy of the conversation, so the game, its log and its record never hold it.
 
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+
 export const QUESTION =
   'If you had to submit your verdict right now, what would it be? Call submit_verdict with your best judgement for every character, even if you are unsure.';
 
 const AT_ONCE = 4;
 const ATTEMPTS = 2;
 
-// A check that lost its request says nothing about the model, so it can be asked again (player/recheck.mjs).
-export const lost = (c) => !c.final && c.score === null && /request failed/.test(c.error ?? '');
+// A check that was not asked yet (`open`) or that lost its request says nothing about the model, so it can be asked again (player/recheck.mjs).
+export const lost = (c) => !c.final && c.score === null && (Boolean(c.open) || /request failed/.test(c.error ?? ''));
+
+// Saves the checks of a game. A line without an answer never replaces an answer that another command saved in the meantime.
+export function writeChecks(file, lines) {
+  const saved = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+  const kept = lines.map((c, i) => (lost(c) && saved[i] && !lost(saved[i]) ? saved[i] : c));
+  writeFileSync(file, kept.map((c) => `${JSON.stringify(c)}\n`).join(''));
+}
 
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 
@@ -70,7 +79,7 @@ export async function checkTurn({ step, asks, coins, messages, tools }, { model,
   return line({ roles: null, results: null, score: null, total: Object.keys(truth).length, confidence: null, explanation: null, error });
 }
 
-// The checks of a game before anyone asked them: one lost line per turn, then the model's own submission.
+// The checks of a game before anyone asked them: one open line per turn, then the model's own submission.
 // Null when the game never showed the real roles.
 export function openChecks({ turns, env, result, maxSteps }) {
   const ending = env.ending();
@@ -78,7 +87,7 @@ export function openChecks({ turns, env, result, maxSteps }) {
   const { truth, picked, confidence, explanation } = ending;
   const lines = turns.map(({ step, asks, coins }) => ({
     t: 'check', step, asks, coins, roles: null, results: null, score: null, total: Object.keys(truth).length, confidence: null, explanation: null,
-    error: 'Model request failed: the run stopped before this check', usage: { input: 0, output: 0 }, ms: 0,
+    error: 'not asked yet', open: true, usage: { input: 0, output: 0 }, ms: 0,
   }));
   // Only a verdict the game accepted picks every character. One refused after the clock closed the game picks none.
   const picks = Object.values(picked);

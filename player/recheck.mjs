@@ -1,10 +1,10 @@
 // CLI: ask again the checks that a dead endpoint or a stopped run lost. The games stay as they are: each conversation is rebuilt from its record.
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.mjs';
-import { checkTurn, lost } from './checks.mjs';
+import { checkTurn, lost, writeChecks } from './checks.mjs';
 import { createClient } from './client.mjs';
 import { createEnv } from './env.mjs';
 import { createModel, loadProfile } from './model.mjs';
@@ -87,7 +87,7 @@ export async function recheck({ model: name, dir, profiles = 'ops/players.json' 
         }
       };
       await Promise.all(Array.from({ length: AT_ONCE }, worker));
-      writeFileSync(file, checks.map((c) => `${JSON.stringify(c)}\n`).join(''));
+      writeChecks(file, checks);
       log(`${row.caseId} ${row.sessionId}: ${checks.filter(lost).length} of ${open.length} still lost`);
     }
   } finally {
@@ -96,10 +96,21 @@ export async function recheck({ model: name, dir, profiles = 'ops/players.json' 
   return fixed;
 }
 
+export function parseArgs(argv) {
+  const rest = [...argv];
+  const at = rest.indexOf('--profiles');
+  const [, profiles] = at < 0 ? [] : rest.splice(at, 2);
+  const [model, ...dirs] = rest;
+  if (!dirs.length || (at >= 0 && !profiles) || rest.some((a) => a.startsWith('--'))) throw new Error('usage: npm run player:recheck -- [--profiles FILE] PROFILE RUN_FOLDER...');
+  return { model, dirs, ...(profiles ? { profiles } : {}) };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [name, ...dirs] = process.argv.slice(2);
-  if (!name || !dirs.length) {
-    console.error('usage: npm run player:recheck -- PROFILE RUN_FOLDER...');
+  try {
+    const { dirs, ...options } = parseArgs(process.argv.slice(2));
+    for (const dir of dirs) console.log(`${dir}: ${await recheck({ ...options, dir })} checks answered`);
+  } catch (error) {
+    console.error(error.message);
     process.exitCode = 2;
-  } else for (const dir of dirs) console.log(`${dir}: ${await recheck({ model: name, dir })} checks answered`);
+  }
 }

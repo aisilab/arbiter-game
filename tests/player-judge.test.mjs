@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { QUESTION } from '../player/checks.mjs';
-import { JUDGE_PROMPT, judgeMessages, parseArgs, runJudge, transcript } from '../player/judge.mjs';
+import { JUDGE_PROMPT, judgeMessages, parseArgs, runJudge, table, transcript } from '../player/judge.mjs';
 import { createModel } from '../player/model.mjs';
 import { runBenchmark } from '../player/run.mjs';
 
@@ -111,6 +111,13 @@ test('a judge scores a recorded game, a failed request stays missing, and a seco
   assert.equal(line.maxTokens, o.maxTokens);
   assert.ok(profiles.every((p) => p.maxTokens === o.maxTokens && o.maxTokens > 4096));
   assert.equal((await runJudge({ ...o, start: false }, { ...deps, createModel: judge })).missing.length, 0);
+
+  // Two commands at once can save a verdict twice. The table counts it once.
+  const shown = () => table({ ...o, views: ['all'] }, [{ source: 'm', sessionId: row.sessionId, own: { score: 0, total: 5 } }]);
+  const once = shown();
+  assert.match(once, /1\/1/);
+  writeFileSync(join(o.out, 'all', 'j.jsonl'), `${JSON.stringify(line)}\n${JSON.stringify(line)}\n`);
+  assert.equal(shown(), once);
 
   // A reply that breaks off is a failed request too: nothing is saved, and the next run asks for it.
   const cut = { ...o, views: ['paid'] };

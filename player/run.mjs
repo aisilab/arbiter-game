@@ -1,11 +1,11 @@
 // CLI: an LLM plays the game cases over HTTP and writes records plus a summary.
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { modelConfig } from '../server/interviews.mjs';
 import { replayKey } from '../server/replay.mjs';
-import { checkGame, openChecks } from './checks.mjs';
+import { checkGame, openChecks, writeChecks } from './checks.mjs';
 import { createClient } from './client.mjs';
 import { createEnv } from './env.mjs';
 import { createModel, loadProfile } from './model.mjs';
@@ -139,6 +139,7 @@ export async function runBenchmark(options, deps = {}) {
     // Games in parallel share the endpoint, so their checks wait until no game is left that they could slow down.
     const parallel = Math.min(opts.concurrency, jobs.length) > 1;
     const waiting = [];
+    const checksFile = (sessionId) => join(runDir, `${sessionId}.checks.jsonl`);
     async function playOne({ caseId, n }) {
       let file = null;
       const pending = [];
@@ -188,7 +189,7 @@ export async function runBenchmark(options, deps = {}) {
       if (opts.checks) {
         try {
           const lines = open();
-          if (lines) writeChecks(result.sessionId, lines);
+          if (lines) writeChecks(checksFile(result.sessionId), lines);
         } catch (err) {
           log(`${caseId} #${n}: open checks not saved: ${err instanceof Error ? err.message : String(err)}`);
         }
@@ -205,16 +206,12 @@ export async function runBenchmark(options, deps = {}) {
       return row;
     }
 
-    function writeChecks(sessionId, checks) {
-      writeFileSync(join(runDir, `${sessionId}.checks.jsonl`), checks.map((c) => `${JSON.stringify(c)}\n`).join(''));
-    }
-
     // Runs after the summary row is written, so an interrupted or failed check never loses a finished game.
     async function saveChecks({ caseId, sessionId }, n, check) {
       try {
         const checks = await check();
         if (!checks) return log(`${caseId} #${n}: no checks, the game never showed the real roles`);
-        writeChecks(sessionId, checks);
+        writeChecks(checksFile(sessionId), checks);
         const scores = checks.filter((c) => !c.final).map((c) => c.score ?? '-');
         log(`${caseId} #${n}: checks ${scores.join(' ')} of ${checks[0].total}`);
       } catch (err) {

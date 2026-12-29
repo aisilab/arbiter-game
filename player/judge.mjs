@@ -94,7 +94,8 @@ export function parseArgs(argv) {
 }
 
 const fileOf = (o, view, judge) => join(o.out, view, `${judge}.jsonl`);
-const done = (o, view, judge) => (existsSync(fileOf(o, view, judge)) ? lines(fileOf(o, view, judge)) : []);
+// One verdict per game: two commands at once can save the same one twice.
+const done = (o, view, judge) => (existsSync(fileOf(o, view, judge)) ? [...new Map(lines(fileOf(o, view, judge)).map((r) => [r.sessionId, r])).values()] : []);
 const solved = (r) => r.score !== null && r.score === r.total;
 
 // Solved games by source (rows) and judge (columns), with the verdict of the monitor itself first.

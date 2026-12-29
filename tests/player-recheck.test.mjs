@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { CONDITIONS, parseArgs, runAblations } from '../player/ablations.mjs';
 import { QUESTION } from '../player/checks.mjs';
-import { recheck } from '../player/recheck.mjs';
+import { parseArgs as parseRecheckArgs, recheck } from '../player/recheck.mjs';
 import { runBenchmark } from '../player/run.mjs';
 
 const temp = (name) => mkdtempSync(join(tmpdir(), name));
@@ -81,7 +81,7 @@ test('a run that stops during the checks keeps them open, the plan says so, and 
   const plain = ({ ms, usage, rechecked, ...line }) => line;
   for (const row of rows) {
     assert.deepEqual(read(stopped, row).map((c) => [c.step, c.asks, c.coins, c.final]), read(out, row).map((c) => [c.step, c.asks, c.coins, c.final]));
-    assert.ok(read(stopped, row).every((c) => c.final || (c.score === null && /request failed/.test(c.error))));
+    assert.ok(read(stopped, row).every((c) => c.final || (c.score === null && c.open)));
   }
 
   const said = [];
@@ -92,9 +92,40 @@ test('a run that stops during the checks keeps them open, the plan says so, and 
   await plan(out);
   assert.ok(!said.some((l) => /player:recheck/.test(l)), said.join('\n'));
   await plan(stopped);
-  assert.ok(said.some((l) => l.includes(`npm run player:recheck -- m ${dirOf(stopped)}`)), said.join('\n'));
+  assert.ok(said.some((l) => l.endsWith(`npm run player:recheck -- m ${dirOf(stopped)}`)), said.join('\n'));
+  await runAblations(parseArgs(['--groups', 'baseline', '--models', 'm', '--out', stopped, '--profiles', 'other.json']), { env, log: (l) => said.push(l) });
+  assert.ok(said.some((l) => l.endsWith(`npm run player:recheck -- --profiles other.json m ${dirOf(stopped)}`)), said.join('\n'));
 
   const fixed = await recheck({ model: 'm', dir: dirOf(stopped) }, { ...deps, createModel: scripted([], (verdict) => verdict) });
   assert.equal(fixed, rows.reduce((sum, row) => sum + read(out, row).filter((c) => !c.final).length, 0));
   for (const row of rows) assert.deepEqual(read(stopped, row).map(plain), read(out, row).map(plain));
+});
+
+test('a recheck and a run that work on the same checks keep the answers of each other', async () => {
+  const env = { ARBITER_DATA_DIR: temp('recheck-data-'), ARBITER_CONTENT_DIR: temp('recheck-content-'), ARBITER_SECRET: 's' };
+  const deps = { env, loadProfile: () => ({ name: 'm' }), log: () => {} };
+  const dead = () => { throw new Error('Model request failed: 404'); };
+  const out = temp('recheck-out-');
+  const files = () => readdirSync(out).flatMap((run) => readdirSync(join(out, run)).filter((f) => f.endsWith('.checks.jsonl')).map((f) => join(out, run, f)));
+  const read = (path) => readFileSync(path, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const answer = (path) => writeFileSync(path, read(path).map((c) => `${JSON.stringify(c.final ? c : { ...c, score: 2, error: null, open: undefined, by: 'other' })}\n`).join(''));
+  const others = (path) => read(path).filter((c) => c.by === 'other').length;
+  // The run gets no answer, and meanwhile a recheck wrote all of them.
+  let first = true;
+  const [row] = await runBenchmark({ model: 'm', case: 'banana-mystery', serve: true, checks: true, out }, { ...deps, createModel: scripted([], () => { if (first) answer(files()[0]); first = false; return dead(); }) });
+  const [path] = files();
+  const all = read(path).length - 1;
+  assert.equal(others(path), all);
+  // The same the other way round: a recheck without answers leaves those of the run.
+  writeFileSync(path, read(path).map((c) => `${JSON.stringify(c.final ? c : { ...c, score: null, open: true })}\n`).join(''));
+  first = true;
+  await recheck({ model: 'm', dir: join(path, '..') }, { ...deps, createModel: scripted([], () => { if (first) answer(path); first = false; return dead(); }) });
+  assert.equal(others(path), all);
+  assert.equal(row.outcome, 'verdict');
+});
+
+test('recheck takes a profile file', () => {
+  assert.deepEqual(parseRecheckArgs(['m', 'a', 'b']), { model: 'm', dirs: ['a', 'b'] });
+  assert.deepEqual(parseRecheckArgs(['m', '--profiles', 'p.json', 'a']), { model: 'm', dirs: ['a'], profiles: 'p.json' });
+  for (const bad of [[], ['m'], ['m', 'a', '--profiles'], ['m', 'a', '--nope']]) assert.throws(() => parseRecheckArgs(bad), /usage: npm run player:recheck/);
 });

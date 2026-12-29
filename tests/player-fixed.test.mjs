@@ -13,7 +13,7 @@ const temp = (name) => mkdtempSync(join(tmpdir(), name));
 const profile = { baseUrl: 'http://model.test', model: 'm', key: 'k', protocol: 'native' };
 
 // Plays one game against the real server with a stand-in for the model. Its first `bad` plans are unusable.
-async function play(t, caseId, plan, { bad = 0, wrap = (env) => env, protocol = 'native', maxSteps = 12 } = {}) {
+async function play(t, caseId, plan, { bad = 0, wrap = (env) => env, protocol = 'native', maxSteps = 12, stray = 0 } = {}) {
   const server = await startServer(
     { PORT: '0', ARBITER_ADMIN_PORT: '0', ARBITER_DATA_DIR: temp('fix-data-'), ARBITER_CONTENT_DIR: temp('fix-content-'), ARBITER_ENV: 'test', ARBITER_SECRET: 's' },
     { publicDir: temp('fix-public-') },
@@ -30,6 +30,12 @@ async function play(t, caseId, plan, { bad = 0, wrap = (env) => env, protocol = 
     const { name, parameters } = request.tools?.[0].function ?? (([, tool, schema]) => ({ name: tool, parameters: JSON.parse(schema) }))(/\n- (\w+): .*\n {2}parameters: (.*)\n/.exec(request.messages[0].content));
     const questions = Array.from({ length: plan.questions }, (_, i) => `Question ${i + 1}?`);
     const roles = parameters.properties.roles?.properties;
+    // A model can call a tool that it was not offered.
+    if (name === 'submit_verdict' && stray-- > 0) {
+      const extra = { character: Object.keys(parameters.properties.roles.properties)[0], question: 'And then?' };
+      const message = protocol === 'text' ? { content: JSON.stringify({ thought: '', tool: 'ask', args: extra }) } : { content: '', tool_calls: [{ id: 'y', function: { name: 'ask', arguments: JSON.stringify(extra) } }] };
+      return Response.json({ choices: [{ message }], usage: { prompt_tokens: 10, completion_tokens: 1 } });
+    }
     const args = name === 'set_questions'
       ? { questions: requests.length <= bad ? [] : questions }
       : { roles: Object.fromEntries(Object.entries(roles).map(([who, r]) => [who, r.enum[0]])), confidence: 'low' };
@@ -85,6 +91,21 @@ test('the text protocol plays the same plan with one call per turn, and a refuse
     // Some chat templates refuse two messages in a row from the same side.
     for (const { messages } of requests) assert.ok(messages.every((m, i) => m.role !== messages[i - 1]?.role), messages.map((m) => m.role).join(' '));
   }
+});
+
+test('after the plan only a verdict counts, also when the model calls another tool', async (t) => {
+  for (const protocol of ['native', 'text']) {
+    const { result, calls } = await play(t, 'factory-escape', PLANS.short, { stray: 2, protocol, maxSteps: 80 });
+    assert.deepEqual([result.outcome, result.coins, count(calls, 'ask')], ['verdict', 14, 5]);
+  }
+});
+
+test('a talk round that breaks off is finished before the plan goes on', async (t) => {
+  let broken = 1;
+  const wrap = (env) => ({ ...env, call: async (name, args) => (name === 'let_them_talk' && broken-- > 0 ? { text: 'Ann: Hi.\nRefused: no answer.\nCoins spent: 7.', done: false } : env.call(name, args)) });
+  const { result, calls } = await play(t, 'factory-escape', PLANS.long, { wrap });
+  assert.equal(result.outcome, 'verdict');
+  assert.deepEqual(calls.map((c) => c.name).slice(5, 8), ['let_them_talk', 'let_them_talk', 'ask']);
 });
 
 test('a model that never writes usable questions ends the game as an error', async (t) => {

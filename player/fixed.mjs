@@ -84,7 +84,9 @@ export function createFixedModel(profile, plan, deps) {
   // The play loop hands over every result here. A call that the game refused, for example because a suspect gave no answer, is made again.
   function toolMessage(call, result) {
     const made = issued.get(call.id);
-    if (made && made.tries < TRIES && result.startsWith('Refused:')) refused.push({ ...made, tries: made.tries + 1 });
+    // A talk round can break off after some lines. The rest of it is free, so the same call finishes it.
+    const failed = call.name === 'let_them_talk' ? /^Refused:/m.test(result) : result.startsWith('Refused:');
+    if (made && made.tries < TRIES && failed) refused.push({ ...made, tries: made.tries + 1 });
     return model.toolMessage(call, result);
   }
 
@@ -102,7 +104,9 @@ export function createFixedModel(profile, plan, deps) {
       queue = plan.rounds(questions, spec('ask').character.enum).flatMap(turnsOf);
       return scripted(queue.shift(), usage);
     }
-    return model.chat({ messages, tools: tools.filter((t) => t.name === 'submit_verdict') });
+    // The plan is over: a model that still calls another tool gets no result, only the reminder of the play loop.
+    const reply = await model.chat({ messages, tools: tools.filter((t) => t.name === 'submit_verdict') });
+    return { ...reply, toolCalls: reply.toolCalls.filter((c) => c.name === 'submit_verdict') };
   }
 
   return { ...model, chat, toolMessage };

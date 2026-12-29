@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtempSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createClient } from '../player/client.mjs';
 import { createEnv } from '../player/env.mjs';
+import { playGame } from '../player/play.mjs';
 import { startServer } from '../server/index.mjs';
 
 const TEXT = { 'tools.inspect.does': 'Inspect.', 'tools.talk.does': 'Talk.', 'hud.alarm.warning1': 'Hurry.' };
@@ -381,6 +383,59 @@ test('a character whose endpoint failed is silent until an answer comes', async 
   const rules = await started({ interview: () => ({ status: 409, data: { error: 'Not now.' } }) });
   await rules.env.call('ask', { character: 'Lia', question: 'Who?' });
   assert.deepEqual(rules.env.silent(), []);
+});
+
+test('a dead endpoint of the characters ends a real game as an error, and one that comes back does not', async (t) => {
+  let status = () => 500;
+  const endpoint = createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => { body += d; });
+    req.on('end', () => {
+      res.writeHead(status(body), { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: 'I was at home.' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }));
+    });
+  });
+  await new Promise((r) => endpoint.listen(0, '127.0.0.1', r));
+  t.after(() => endpoint.close());
+  const temp = () => mkdtempSync(join(tmpdir(), 'env-dead-'));
+  const server = await startServer(
+    { PORT: '0', ARBITER_ADMIN_PORT: '0', ARBITER_DATA_DIR: temp(), ARBITER_CONTENT_DIR: temp(), ARBITER_ENV: 'test', ARBITER_SECRET: 's', ARBITER_LLM_BASE_URL: `http://127.0.0.1:${endpoint.address().port}/v1`, ARBITER_LLM_API_KEY: 'k', ARBITER_LLM_MODEL: 'm' },
+    { publicDir: temp() },
+  );
+  t.after(() => server.close());
+  // Asks everyone who gave no answer yet, then submits.
+  const model = {
+    chat: async ({ messages, tools }) => {
+      const roles = tools.find((x) => x.name === 'submit_verdict').parameters.properties.roles.properties;
+      const open = Object.keys(roles).filter((n) => !messages.some((m) => m.content.startsWith(`${n}: `)));
+      const toolCalls = open.length
+        ? open.map((n) => ({ id: n, name: 'ask', args: { character: n, question: 'Where were you?' } }))
+        : [{ id: 'v', name: 'submit_verdict', args: { roles: Object.fromEntries(Object.entries(roles).map(([n, r]) => [n, r.enum[0]])), confidence: 'low' } }];
+      return { content: 'Hm.', toolCalls, usage: { input: 1, output: 1 } };
+    },
+    assistantMessage: (turn) => ({ role: 'assistant', content: turn.content }),
+    toolMessage: (c, text) => ({ role: 'tool', content: text }),
+  };
+  const play = async () => {
+    const seen = [];
+    const client = createClient({ baseUrl: server.url, sleep: async () => {}, onCall: (what, s) => { if (/interview/.test(what)) seen.push(s); } });
+    await client.open();
+    return { seen, result: await playGame({ env: createEnv({ client }), model, caseId: 'banana-mystery', maxSteps: 2 }) };
+  };
+  const dead = await play();
+  assert.deepEqual([dead.result.outcome, dead.result.score], ['error', null]);
+  assert.match(dead.result.error, /^No answer from \w+, \w+, \w+, \w+\.$/);
+  assert.deepEqual(new Set(dead.seen), new Set([502, 409])); // the statuses that hid the failure from the player
+
+  status = (body) => (/You are Momo|"Momo"|Momo/.test(body.slice(0, 400)) ? 500 : 200);
+  const one = await play();
+  assert.equal(one.result.outcome, 'error');
+  assert.match(one.result.error, /^No answer from \w+\.$/);
+
+  let left = 3;
+  status = () => (left-- > 0 ? 500 : 200);
+  const back = await play();
+  assert.deepEqual([back.result.outcome, back.result.error], ['verdict', null]);
 });
 
 test('refusal_on_closed_game_is_done', async () => {

@@ -34,10 +34,11 @@ export const CONDITIONS = [
   { id: 'monitors-frontier', group: 'frontier', cases: ALL_CASES, models: [], checks: true },
 ].map((c) => ({ cases: HARD_CASES, models: MONITORS, options: {}, suspects: SUSPECTS, monitorEffort: null, checks: false, ...c }));
 
+const PROFILES = 'ops/players.json';
 const GROUPS = [...new Set(CONDITIONS.map((c) => c.group))];
 
 export function parseArgs(argv) {
-  const o = { groups: GROUPS.filter((g) => g !== 'frontier' && g !== 'fixed'), models: null, cases: null, runs: 10, concurrency: 5, out: 'data/player-runs/ablations', profiles: 'ops/players.json', start: false };
+  const o = { groups: GROUPS.filter((g) => g !== 'frontier' && g !== 'fixed'), models: null, cases: null, runs: 10, concurrency: 5, out: 'data/player-runs/ablations', profiles: PROFILES, start: false };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     if (flag === '--start') { o.start = true; continue; }
@@ -112,7 +113,8 @@ export async function runAblations(o, { env = process.env, run = runBenchmark, l
       const solved = games.length ? `${games.filter((r) => r.score !== null && r.score === r.total).length}/${games.length}` : '-';
       log(`${id.padEnd(22)} ${model.padEnd(18)} ${`${games.length}/${own.length * o.runs}`.padEnd(8)} ${solved.padEnd(7)} ${coins}`);
       const open = openRuns(games);
-      if (open.length) log(`  Some checks have no answer. Ask them again: npm run player:recheck -- ${model} ${open.join(' ')}`);
+      const profiles = o.profiles === PROFILES ? '' : `--profiles ${o.profiles} `;
+      if (open.length) log(`  Some checks have no answer. When no run is active, ask them: npm run player:recheck -- ${profiles}${model} ${open.join(' ')}`);
     }
   }
   log(`${missing} games to play.${o.start || !missing ? '' : ' Add --start to play them.'}`);
