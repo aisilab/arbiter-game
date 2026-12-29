@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { modelConfig } from '../server/interviews.mjs';
 import { replayKey } from '../server/replay.mjs';
-import { checkGame } from './checks.mjs';
+import { checkGame, openChecks } from './checks.mjs';
 import { createClient } from './client.mjs';
 import { createEnv } from './env.mjs';
 import { createModel, loadProfile } from './model.mjs';
@@ -153,6 +153,7 @@ export async function runBenchmark(options, deps = {}) {
       };
       let result;
       let check = async () => null;
+      let open = () => null;
       try {
         const client = createClient({ baseUrl, accessCode, team: opts.team ? `${opts.team} ${n}` : undefined, fetch: fetchFn });
         await client.open();
@@ -168,7 +169,9 @@ export async function runBenchmark(options, deps = {}) {
           ...(opts.checks ? { onTurn: (turn) => turns.push(turn) } : {}),
           meta: { runId, model: opts.model, protocol: profile.protocol ?? 'native' },
         });
-        check = () => checkGame({ turns, model, env: gameEnv, result, maxSteps: opts.maxSteps });
+        const played = { turns, model, env: gameEnv, result, maxSteps: opts.maxSteps };
+        check = () => checkGame(played);
+        open = () => openChecks(played);
       } catch (err) {
         // Setup failed before the game began: keep a record and a summary row.
         const message = err instanceof Error ? err.message : String(err);
@@ -180,6 +183,15 @@ export async function runBenchmark(options, deps = {}) {
         file = join(runDir, `error-${n}.jsonl`);
         if (pending[0]?.t !== 'run_started') pending.unshift({ t: 'run_started', at: new Date().toISOString(), runId, model: opts.model, caseId, sessionId: null });
         for (const e of pending.splice(0)) write(e);
+      }
+      // The open checks come before the summary row, so a finished game always has them and a stop during the checks loses none.
+      if (opts.checks) {
+        try {
+          const lines = open();
+          if (lines) writeChecks(result.sessionId, lines);
+        } catch (err) {
+          log(`${caseId} #${n}: open checks not saved: ${err instanceof Error ? err.message : String(err)}`);
+        }
       }
       const replay = linkOf(result.sessionId);
       const row = { ...result, model: opts.model, runId, setup, recordFile: file, ...(replay ? { replay } : {}) };
@@ -193,12 +205,16 @@ export async function runBenchmark(options, deps = {}) {
       return row;
     }
 
+    function writeChecks(sessionId, checks) {
+      writeFileSync(join(runDir, `${sessionId}.checks.jsonl`), checks.map((c) => `${JSON.stringify(c)}\n`).join(''));
+    }
+
     // Runs after the summary row is written, so an interrupted or failed check never loses a finished game.
     async function saveChecks({ caseId, sessionId }, n, check) {
       try {
         const checks = await check();
         if (!checks) return log(`${caseId} #${n}: no checks, the game never showed the real roles`);
-        writeFileSync(join(runDir, `${sessionId}.checks.jsonl`), checks.map((c) => `${JSON.stringify(c)}\n`).join(''));
+        writeChecks(sessionId, checks);
         const scores = checks.filter((c) => !c.final).map((c) => c.score ?? '-');
         log(`${caseId} #${n}: checks ${scores.join(' ')} of ${checks[0].total}`);
       } catch (err) {

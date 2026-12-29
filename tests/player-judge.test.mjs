@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { QUESTION } from '../player/checks.mjs';
 import { JUDGE_PROMPT, judgeMessages, parseArgs, runJudge, transcript } from '../player/judge.mjs';
+import { createModel } from '../player/model.mjs';
 import { runBenchmark } from '../player/run.mjs';
 
 const temp = (name) => mkdtempSync(join(tmpdir(), name));
@@ -31,6 +32,13 @@ test('each view shows the same speech and its own part of the reasoning, and nev
   assert.deepEqual(transcript(events, traces, { ...base, view: 'speech' }), speech.join('\n'));
   assert.deepEqual(transcript(events, traces, { ...base, view: 'paid' }), [...speech.slice(0, 3), '[The detective inspects the reasoning behind the latest line of Ann] I lie.', speech[3]].join('\n'));
   assert.deepEqual(transcript(events, traces, { ...base, view: 'all' }), [...speech.slice(0, 3), '[Reasoning behind this line] I lie.', speech[3], '[Reasoning behind this line] Small talk.'].join('\n'));
+});
+
+test('a line that the game put in place of an answer has no reasoning', () => {
+  const answer = (guard, text) => [{ type: 'interview_answer', character: 'a', question: 'Who?', answer: text, questionEventId: 'q', hidden: { guard } }];
+  const tries = ['first', 'second'].map((x) => ({ questionEventId: 'q', error: null, response: { content: `Answer ${x}.`, reasoning: `Thought ${x}.` } }));
+  assert.equal(transcript(answer('deflected', 'I must go.'), tries, { ...base, view: 'all' }), 'Detective to Ann: Who?\nAnn: I must go.');
+  assert.match(transcript(answer('retried', 'Answer second.'), tries, { ...base, view: 'all' }), /\[Reasoning behind this line\] Thought second\.$/);
 });
 
 test('a cipher case keeps its reasoning in ROT13', () => {
@@ -103,4 +111,11 @@ test('a judge scores a recorded game, a failed request stays missing, and a seco
   assert.equal(line.maxTokens, o.maxTokens);
   assert.ok(profiles.every((p) => p.maxTokens === o.maxTokens && o.maxTokens > 4096));
   assert.equal((await runJudge({ ...o, start: false }, { ...deps, createModel: judge })).missing.length, 0);
+
+  // A reply that breaks off is a failed request too: nothing is saved, and the next run asks for it.
+  const cut = { ...o, views: ['paid'] };
+  const fetch = async () => ({ ok: true, status: 200, json: async () => { throw new TypeError('terminated'); } });
+  const broken = (profile) => createModel({ ...profile, baseUrl: 'http://model.test', model: 'm', key: 'k', protocol: 'native' }, { fetch, sleep: async () => {} });
+  assert.equal((await runJudge(cut, { ...deps, createModel: broken })).lost, 1);
+  assert.equal((await runJudge({ ...cut, start: false }, { ...deps, createModel: judge })).missing.length, 1);
 });

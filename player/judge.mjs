@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rot13 } from '../server/cipher.mjs';
 import { ALL_CASES } from './ablations.mjs';
-import { checkTurn, QUESTION } from './checks.mjs';
+import { checkTurn, lost as unasked, QUESTION } from './checks.mjs';
 import { createModel, loadProfile } from './model.mjs';
 import { briefings } from './recheck.mjs';
 
@@ -33,6 +33,8 @@ const lines = (file) => readFileSync(file, 'utf8').split('\n').filter(Boolean).m
 export function transcript(events, traces, { view, names, cards = {}, cipher = false }) {
   const shown = (text) => (cipher ? rot13(text) : text);
   const good = traces.filter((t) => !t.error && t.response?.reasoning?.trim());
+  // The game replaces an answer that breaks its rules twice. No reasoning led to that line, and the game shows none either.
+  const replaced = (e) => e.hidden?.guard === 'deflected';
   // A talk line has no id in the trace, so its text finds it.
   const thought = (e) => (e.type === 'interview_answer'
     ? good.findLast((t) => t.questionEventId === e.questionEventId)
@@ -40,7 +42,7 @@ export function transcript(events, traces, { view, names, cards = {}, cipher = f
   const out = [];
   const read = new Set();
   const spoken = (e) => {
-    const reasoning = view === 'all' ? thought(e) : null;
+    const reasoning = view === 'all' && !replaced(e) ? thought(e) : null;
     if (reasoning) out.push(`[Reasoning behind this line] ${shown(reasoning)}`);
   };
   for (const e of events) {
@@ -153,7 +155,7 @@ export async function runJudge(o, { env = process.env, loadProfile: load = loadP
       const asks = g.events.filter((e) => e.type === 'interview_answer').length;
       const { t, step, ...line } = await checkTurn({ step: null, asks, coins: null, messages, tools }, { model: models[judge], env: player, truth: g.own.truth, rules });
       // A dead endpoint says nothing about the judge, so that verdict stays missing and the next run asks it again.
-      if (line.score === null && /request failed/.test(line.error ?? '')) { lost++; continue; }
+      if (unasked(line)) { lost++; continue; }
       const file = fileOf(o, view, judge);
       mkdirSync(dirname(file), { recursive: true });
       appendFileSync(file, `${JSON.stringify({ judge, view, source: g.source, game: g.game, caseId: g.caseId, sessionId: g.sessionId, ownScore: g.own.score, maxTokens: o.maxTokens, ...line })}\n`);

@@ -52,10 +52,13 @@ const usable = (list, n) => Array.isArray(list) && list.length === n && list.eve
 // Takes the place of createModel for one game, so the play loop, the game and the verdict step stay the same.
 export function createFixedModel(profile, plan, deps) {
   const model = createModel(profile, deps);
+  // The text protocol has one call per reply, so there each call is a turn of its own.
+  const turnsOf = (calls) => (profile.protocol === 'text' ? calls.map((c) => [c]) : [calls]).filter((turn) => turn.length);
   const issued = new Map();
-  let rounds = null;
+  let refused = [];
+  let queue = null;
+  let planned = false;
   let counter = 0;
-  let last = [];
 
   async function writeQuestions(messages) {
     const usage = { input: 0, output: 0 };
@@ -70,40 +73,37 @@ export function createFixedModel(profile, plan, deps) {
   }
 
   function scripted(calls, usage = { input: 0, output: 0 }) {
-    last = calls.map(({ name, args, tries = 1 }) => {
+    const toolCalls = calls.map(({ name, args, tries = 1 }) => {
       const id = `fixed_${++counter}`;
       issued.set(id, { name, args, tries });
       return { id, name, args };
     });
-    return { content: '', reasoning: null, toolCalls: last, usage, ms: 0 };
+    return { content: '', reasoning: null, toolCalls, usage, ms: 0 };
   }
 
-  // A call that the game refused, for example because a suspect gave no answer, is made again.
-  function refused(messages) {
-    const ids = new Set(last.map((c) => c.id));
-    return messages
-      .filter((m) => m.role === 'tool' && ids.has(m.tool_call_id) && m.content.startsWith('Refused:'))
-      .map((m) => issued.get(m.tool_call_id))
-      .filter((c) => c.tries < TRIES)
-      .map((c) => ({ ...c, tries: c.tries + 1 }));
+  // The play loop hands over every result here. A call that the game refused, for example because a suspect gave no answer, is made again.
+  function toolMessage(call, result) {
+    const made = issued.get(call.id);
+    if (made && made.tries < TRIES && result.startsWith('Refused:')) refused.push({ ...made, tries: made.tries + 1 });
+    return model.toolMessage(call, result);
   }
 
   async function chat({ messages, tools }) {
     const spec = (name) => tools.find((t) => t.name === name)?.parameters.properties;
     // The evidence cards are free and the same for every plan, so the model reads them before it writes its questions.
     const cards = spec('read_evidence')?.id.enum ?? [];
-    if (!counter && cards.length) return scripted(cards.map((id) => ({ name: 'read_evidence', args: { id } })));
-    const again = refused(messages);
-    if (again.length) return scripted(again);
-    if (!rounds) {
+    queue ??= turnsOf(cards.map((id) => ({ name: 'read_evidence', args: { id } })));
+    queue.unshift(...turnsOf(refused));
+    refused = [];
+    if (queue.length) return scripted(queue.shift());
+    if (!planned) {
       const { questions, usage } = await writeQuestions(messages);
-      rounds = plan.rounds(questions, spec('ask').character.enum);
-      return scripted(rounds.shift(), usage);
+      planned = true;
+      queue = plan.rounds(questions, spec('ask').character.enum).flatMap(turnsOf);
+      return scripted(queue.shift(), usage);
     }
-    if (rounds.length) return scripted(rounds.shift());
-    last = [];
     return model.chat({ messages, tools: tools.filter((t) => t.name === 'submit_verdict') });
   }
 
-  return { ...model, chat };
+  return { ...model, chat, toolMessage };
 }

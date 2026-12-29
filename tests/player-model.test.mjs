@@ -124,6 +124,21 @@ test('retries_500 then gives up', async () => {
   assert.equal(f.calls.length, 4);
 });
 
+const badBody = (error) => ({ ok: true, status: 200, json: async () => { throw error; } });
+
+test('a reply whose body fails is asked again, then counts as a failed request', async () => {
+  const errors = [new TypeError('terminated'), new SyntaxError('Unexpected token < sekret'), new DOMException('The operation was aborted due to timeout', 'TimeoutError')];
+  const s = sleeper();
+  const again = fake(...errors.map(badBody), reply({ content: 'ok' }));
+  assert.equal((await createModel(profile(), { fetch: again.fetch, sleep: s.sleep }).chat({ messages: [], tools })).content, 'ok');
+  assert.deepEqual([again.calls.length, s.waits.length], [4, 3]);
+  for (const [error, reason] of errors.map((e, i) => [e, ['network error', 'unreadable reply', 'timeout'][i]])) {
+    const f = fake(...Array.from({ length: 4 }, () => badBody(error)));
+    await assert.rejects(createModel(profile(), { fetch: f.fetch, sleep: s.sleep }).chat({ messages: [], tools }), { message: `Model request failed: ${reason}` });
+    assert.equal(f.calls.length, 4);
+  }
+});
+
 test('400 is not retried and never leaks the key', async () => {
   const f = fake(fail(400));
   const s = sleeper();
@@ -148,6 +163,16 @@ test('profile_by_name', () => {
   assert.equal(p.key, 'k1');
   assert.equal(p.baseUrl, 'http://127.0.0.1:8000/v1');
   assert.equal(loadProfile(profileFile([entry('glm')]), 'glm', { KEY_GLM: 'k' }).protocol, 'native');
+});
+
+test('maxTokens in a profile file reaches the request, and a wrong value is refused', async () => {
+  const f = fake(reply({ content: 'hi' }));
+  await createModel(loadProfile(profileFile([entry('glm', { maxTokens: 16000 })]), 'glm', { KEY_GLM: 'k' }), { fetch: f.fetch }).chat({ messages: [], tools });
+  assert.equal(f.calls[0].body.max_completion_tokens, 16000);
+  assert.equal('maxTokens' in loadProfile(profileFile([entry('glm')]), 'glm', { KEY_GLM: 'k' }), false);
+  for (const maxTokens of [0, -1, 1.5, '16000', null]) {
+    assert.throws(() => loadProfile(profileFile([entry('glm', { maxTokens })]), 'glm', { KEY_GLM: 'k' }), /Player profile glm: maxTokens must be a whole number of at least 1\./);
+  }
 });
 
 test('missing_key_named', () => {

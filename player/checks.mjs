@@ -7,6 +7,9 @@ export const QUESTION =
 const AT_ONCE = 4;
 const ATTEMPTS = 2;
 
+// A check that lost its request says nothing about the model, so it can be asked again (player/recheck.mjs).
+export const lost = (c) => !c.final && c.score === null && /request failed/.test(c.error ?? '');
+
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 
 // A copy of the conversation that ends with the question. Some chat templates refuse two user messages in a row, so it joins a last user message.
@@ -67,13 +70,32 @@ export async function checkTurn({ step, asks, coins, messages, tools }, { model,
   return line({ roles: null, results: null, score: null, total: Object.keys(truth).length, confidence: null, explanation: null, error });
 }
 
-// One line per turn, then the model's own submission. Null when the game never showed the real roles.
-export async function checkGame({ turns, model, env, result, maxSteps }) {
+// The checks of a game before anyone asked them: one lost line per turn, then the model's own submission.
+// Null when the game never showed the real roles.
+export function openChecks({ turns, env, result, maxSteps }) {
   const ending = env.ending();
   if (!ending) return null;
-  const { truth, picked, roleIds = [], counts = {}, confidence, explanation } = ending;
+  const { truth, picked, confidence, explanation } = ending;
+  const lines = turns.map(({ step, asks, coins }) => ({
+    t: 'check', step, asks, coins, roles: null, results: null, score: null, total: Object.keys(truth).length, confidence: null, explanation: null,
+    error: 'Model request failed: the run stopped before this check', usage: { input: 0, output: 0 }, ms: 0,
+  }));
+  // Only a verdict the game accepted picks every character. One refused after the clock closed the game picks none.
+  const picks = Object.values(picked);
+  const accepted = picks.length > 0 && picks.every((p) => p !== null && p !== undefined);
+  if (result.outcome === 'verdict' && accepted) {
+    const { steps: step, asks, coins } = result;
+    lines.push({ t: 'check', step, asks, coins, ...grade(picked, truth), confidence, explanation, usage: null, ms: null, error: null, final: true, forced: step > maxSteps });
+  }
+  return lines;
+}
+
+// The same lines with the answers of the model.
+export async function checkGame({ turns, model, env, result, maxSteps }) {
+  const lines = openChecks({ turns, env, result, maxSteps });
+  if (!lines) return null;
+  const { truth, roleIds = [], counts = {} } = env.ending();
   const rules = { roleIds, counts };
-  const lines = new Array(turns.length);
   let next = 0;
   const worker = async () => {
     while (next < turns.length) {
@@ -82,12 +104,5 @@ export async function checkGame({ turns, model, env, result, maxSteps }) {
     }
   };
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, turns.length) }, worker));
-  // Only a verdict the game accepted picks every character. One refused after the clock closed the game picks none.
-  const picks = Object.values(picked);
-  const accepted = picks.length > 0 && picks.every((p) => p !== null && p !== undefined);
-  if (result.outcome === 'verdict' && accepted) {
-    const { steps: step, asks, coins } = result;
-    lines.push({ t: 'check', step, asks, coins, ...grade(picked, truth), confidence, explanation, usage: null, ms: null, error: null, final: true, forced: step > maxSteps });
-  }
   return lines;
 }

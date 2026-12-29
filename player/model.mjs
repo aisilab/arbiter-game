@@ -17,7 +17,9 @@ export function loadProfile(path, name, env) {
   const { endpoints } = loadEndpoints({ ...env, ARBITER_ENDPOINTS: path }, () => JSON.stringify([entry]));
   const protocol = entry.protocol ?? 'native';
   if (!['native', 'text'].includes(protocol)) throw new Error(`Player profile ${name}: protocol must be native or text.`);
-  return { ...endpoints[0], protocol };
+  const { maxTokens } = entry;
+  if (maxTokens !== undefined && !(Number.isInteger(maxTokens) && maxTokens > 0)) throw new Error(`Player profile ${name}: maxTokens must be a whole number of at least 1.`);
+  return { ...endpoints[0], protocol, ...(maxTokens === undefined ? {} : { maxTokens }) };
 }
 
 function parseArgs(text) {
@@ -84,11 +86,12 @@ export function createModel(profile, { fetch: fetchFn = globalThis.fetch, sleep 
           body: JSON.stringify(body),
           signal: AbortSignal.timeout(profile.timeoutMs ?? 120_000),
         });
+        // The body can fail after a good status, so it is read here and asked again like any other lost request.
+        if (response.ok) return await response.json();
       } catch (error) {
-        failure = error?.name === 'TimeoutError' ? 'timeout' : 'network error';
+        failure = { TimeoutError: 'timeout', SyntaxError: 'unreadable reply' }[error?.name] ?? 'network error';
         continue;
       }
-      if (response.ok) return response.json();
       failure = String(response.status);
       if (response.status !== 429 && response.status < 500) break;
     }

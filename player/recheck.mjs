@@ -1,17 +1,16 @@
-// CLI: ask again the checks that a dead endpoint lost. The games stay as they are: each conversation is rebuilt from its record.
+// CLI: ask again the checks that a dead endpoint or a stopped run lost. The games stay as they are: each conversation is rebuilt from its record.
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.mjs';
-import { checkTurn } from './checks.mjs';
+import { checkTurn, lost } from './checks.mjs';
 import { createClient } from './client.mjs';
 import { createEnv } from './env.mjs';
 import { createModel, loadProfile } from './model.mjs';
 import { NUDGE, SYSTEM_PROMPT } from './play.mjs';
 
 const AT_ONCE = 4;
-const lost = (c) => !c.final && c.score === null && /request failed/.test(c.error ?? '');
 const lines = (file) => readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 
 // The conversation after each turn, as the model saw it. Index 0 is the briefing only.

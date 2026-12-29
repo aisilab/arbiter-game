@@ -14,6 +14,7 @@ const SWITCHES = { inspect: 'inspect_reasoning', talk: 'let_them_talk' };
 export function createEnv({ client, player, team = false, off = [], budget = null } = {}) {
   let text = {};
   const hidden = off.map((t) => SWITCHES[t]);
+  const failed = new Set();
 
   // The game's view with the limits written into it, so the briefing, the tool list and the status line all follow them.
   function view() {
@@ -30,6 +31,8 @@ export function createEnv({ client, player, team = false, off = [], budget = nul
     const unasked = characters().filter((c) => c.id !== character && !s.interviews?.[c.id]?.length).length;
     return quote(s.economy, [tool], unasked * s.economy.costs.ask).reason;
   }
+  // The request itself failed, after the retries of the client. A refusal by the rules of the game has a 4xx status.
+  const broken = (res) => res.status === 0 || res.status >= 500;
   const name = (id) => view()?.characters?.find((c) => c.id === id)?.name ?? id;
   const status = () => statusLine(view() || {}, text);
   const closed = () => session()?.status === 'closed';
@@ -114,9 +117,11 @@ export function createEnv({ client, player, team = false, off = [], budget = nul
     const dear = tooDear('ask', character);
     if (dear) return refusal(dear);
     const visit = await client.act('visit', { location: character });
+    if (broken(visit)) failed.add(character);
     if (visit.status !== 200) return refusal(failure(visit));
     if (closed()) return finish();
     const res = await client.act('interview', { character, question });
+    if (broken(res)) failed.add(character);
     if (res.status !== 200) return refusal(failure(res));
     const turns = session()?.interviews?.[character] || [];
     return reply(`${name(character)}: ${turns[turns.length - 1]?.answer ?? ''}`);
@@ -134,7 +139,8 @@ export function createEnv({ client, player, team = false, off = [], budget = nul
   }
 
   async function talk() {
-    const dear = tooDear('continue');
+    // A round that broke off is already paid, so its other lines are free.
+    const dear = session()?.chatter?.pending ? null : tooDear('continue');
     if (dear) return refusal(dear);
     const before = session()?.thread?.length ?? 0;
     let stopped = '';
@@ -207,6 +213,9 @@ export function createEnv({ client, player, team = false, off = [], budget = nul
     };
   }
 
+  // The characters that never answered because the request failed. The game takes no verdict without them.
+  const silent = () => [...failed].filter((id) => !session()?.interviews?.[id]?.length).map(name);
+
   // The real roles, the submitted ones, and the role ids and counts the game demands. Null until the game has closed with a debrief.
   function ending() {
     const findings = view()?.debrief?.findings;
@@ -233,5 +242,5 @@ export function createEnv({ client, player, team = false, off = [], budget = nul
     }
   }
 
-  return { start, tools: () => toolSpecs(view() || {}), call, note, result, verdictArgs, ending };
+  return { start, tools: () => toolSpecs(view() || {}), call, note, result, silent, verdictArgs, ending };
 }

@@ -349,6 +349,40 @@ test('talk_reports_refusal_mid_round', async () => {
   assert.equal(res.done, false);
 });
 
+test('a budget never blocks the rest of a talk round that is already paid', async () => {
+  const economy = { spent: 6, costs: { ask: 1, inspect: 3, continue: 2 }, charges: {} };
+  const asked = { momo: [{ answer: 'a' }], lia: [{ answer: 'b' }] };
+  const thread = [{ character: 'momo', text: 'Hi.', round: 1 }];
+  const handlers = {
+    continue: (extra, c) => ({ status: 200, data: { ...c.view, session: { ...c.view.session, thread: [...thread, { character: 'lia', text: 'Hello.', round: 1 }], chatter: { round: 1, pending: 0 } } } }),
+  };
+  const { client, env } = await started(handlers, { budget: 6 }, baseView({ economy, interviews: asked, thread, chatter: { round: 1, pending: 1 } }));
+  assert.equal((await env.call('let_them_talk', {})).text, 'Lia: Hello.\nCoins spent: 6 of 6.');
+  // The round is over, so the next one costs coins again.
+  assert.match((await env.call('let_them_talk', {})).text, /^Refused: Not enough coins/);
+  assert.equal(client.calls.filter((c) => c[0] === 'continue').length, 1);
+});
+
+test('a character whose endpoint failed is silent until an answer comes', async () => {
+  let status = 502;
+  const interview = ({ character }, c) => (character === 'lia' && status !== 200
+    ? { status, data: { error: 'The model did not answer.' } }
+    : { status: 200, data: { ...c.view, session: { ...c.view.session, interviews: { ...c.view.session.interviews, [character]: [{ answer: 'Hm.' }] } } } });
+  const { env } = await started({ interview });
+  const ask = (character) => env.call('ask', { character, question: 'Who?' });
+  await ask('Momo');
+  assert.deepEqual(env.silent(), []);
+  await ask('Lia');
+  assert.deepEqual(env.silent(), ['Lia']);
+  status = 200;
+  await ask('Lia');
+  assert.deepEqual(env.silent(), []);
+  // A refusal by the rules of the game is an answer to the player, not an outage.
+  const rules = await started({ interview: () => ({ status: 409, data: { error: 'Not now.' } }) });
+  await rules.env.call('ask', { character: 'Lia', question: 'Who?' });
+  assert.deepEqual(rules.env.silent(), []);
+});
+
 test('refusal_on_closed_game_is_done', async () => {
   const { env } = await started({
     visit: () => ({ status: 409, data: { error: 'This case is closed.' } }),

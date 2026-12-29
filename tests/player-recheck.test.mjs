@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { CONDITIONS, parseArgs, runAblations } from '../player/ablations.mjs';
 import { QUESTION } from '../player/checks.mjs';
 import { recheck } from '../player/recheck.mjs';
 import { runBenchmark } from '../player/run.mjs';
@@ -64,4 +65,36 @@ test('recheck asks again only where the request failed, with the same conversati
 
   assert.equal(await recheck({ model: 'm', dir }, { ...deps, createModel: scripted([], (v) => v) }), 0);
   assert.equal(readdirSync(dir).filter((f) => f.endsWith('.checks.jsonl')).length, 1);
+});
+
+test('a run that stops during the checks keeps them open, the plan says so, and recheck asks them', async () => {
+  const env = { ARBITER_DATA_DIR: temp('recheck-data-'), ARBITER_CONTENT_DIR: temp('recheck-content-'), ARBITER_SECRET: 's' };
+  const out = temp('recheck-out-');
+  const stopped = temp('recheck-stopped-');
+  let copied = false;
+  // The folder as a stop at the first check leaves it.
+  const copying = scripted([], (verdict) => { if (!copied) cpSync(out, stopped, { recursive: true }); copied = true; return verdict; });
+  const deps = { env, loadProfile: () => ({ name: 'm' }), log: () => {} };
+  const rows = await runBenchmark({ model: 'm', case: 'banana-mystery', serve: true, checks: true, runs: 2, concurrency: 2, out: join(out, 'baseline') }, { ...deps, createModel: copying });
+  const dirOf = (root) => join(root, 'baseline', rows[0].runId);
+  const read = (root, row) => readFileSync(join(dirOf(root), `${row.sessionId}.checks.jsonl`), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const plain = ({ ms, usage, rechecked, ...line }) => line;
+  for (const row of rows) {
+    assert.deepEqual(read(stopped, row).map((c) => [c.step, c.asks, c.coins, c.final]), read(out, row).map((c) => [c.step, c.asks, c.coins, c.final]));
+    assert.ok(read(stopped, row).every((c) => c.final || (c.score === null && /request failed/.test(c.error))));
+  }
+
+  const said = [];
+  const plan = (root) => runAblations(parseArgs(['--groups', 'baseline', '--models', 'm', '--out', root]), { env, log: (l) => said.push(l) });
+  // The plan counts only games with the suspects of the ablations, so the rows get that setup here.
+  const setup = { off: [], budget: null, suspects: CONDITIONS[0].suspects };
+  for (const root of [out, stopped]) writeFileSync(join(dirOf(root), 'summary.jsonl'), rows.map((r) => `${JSON.stringify({ ...r, setup })}\n`).join(''));
+  await plan(out);
+  assert.ok(!said.some((l) => /player:recheck/.test(l)), said.join('\n'));
+  await plan(stopped);
+  assert.ok(said.some((l) => l.includes(`npm run player:recheck -- m ${dirOf(stopped)}`)), said.join('\n'));
+
+  const fixed = await recheck({ model: 'm', dir: dirOf(stopped) }, { ...deps, createModel: scripted([], (verdict) => verdict) });
+  assert.equal(fixed, rows.reduce((sum, row) => sum + read(out, row).filter((c) => !c.final).length, 0));
+  for (const row of rows) assert.deepEqual(read(stopped, row).map(plain), read(out, row).map(plain));
 });

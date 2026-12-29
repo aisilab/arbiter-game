@@ -132,6 +132,9 @@ export async function playGame({ env, model, caseId, maxSteps = 80, record = () 
       messages.push({ role: 'user', content: LIMIT });
       await takeTurn(verdictTools, true);
     }
+    // Such a game cannot end with a verdict of the model, so it is an outage and not a result.
+    const silent = env.silent?.() ?? [];
+    if (silent.length) throw new Error(`No answer from ${silent.join(', ')}.`);
   } catch (err) {
     outcome = 'error';
     error = err instanceof Error ? err.message : String(err);

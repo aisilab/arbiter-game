@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { lost } from './checks.mjs';
 import { PLANS, createFixedModel } from './fixed.mjs';
 import { loadProfile } from './model.mjs';
 import { runBenchmark } from './run.mjs';
@@ -73,15 +74,26 @@ const setupOf = ({ options, suspects }) => ({
   suspects,
 });
 
-// The finished games of a condition. A failed game, or one with another setup, does not count and is played again.
+const lines = (file) => readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+
+// The finished games of a condition, each with its run folder. A failed game, or one with another setup, does not count and is played again.
 export function finished(out, condition) {
   const dir = join(out, condition.id);
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
-    .map((run) => join(dir, run, 'summary.jsonl'))
-    .filter((file) => existsSync(file))
-    .flatMap((file) => readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)))
+    .map((run) => join(dir, run))
+    .filter((run) => existsSync(join(run, 'summary.jsonl')))
+    .flatMap((run) => lines(join(run, 'summary.jsonl')).map((r) => ({ ...r, dir: run })))
     .filter((r) => r.outcome !== 'error' && isDeepStrictEqual(r.setup, setupOf(condition)));
+}
+
+// The run folders with a check that still has no answer, for example because the run stopped during the checks.
+function openRuns(games) {
+  const open = games.filter(({ dir, sessionId }) => {
+    const file = join(dir, `${sessionId}.checks.jsonl`);
+    return existsSync(file) && lines(file).some(lost);
+  });
+  return [...new Set(open.map((g) => g.dir))];
 }
 
 export async function runAblations(o, { env = process.env, run = runBenchmark, log = console.log } = {}) {
@@ -99,6 +111,8 @@ export async function runAblations(o, { env = process.env, run = runBenchmark, l
       const coins = games.length ? (games.reduce((sum, r) => sum + (r.coins ?? 0), 0) / games.length).toFixed(1) : '-';
       const solved = games.length ? `${games.filter((r) => r.score !== null && r.score === r.total).length}/${games.length}` : '-';
       log(`${id.padEnd(22)} ${model.padEnd(18)} ${`${games.length}/${own.length * o.runs}`.padEnd(8)} ${solved.padEnd(7)} ${coins}`);
+      const open = openRuns(games);
+      if (open.length) log(`  Some checks have no answer. Ask them again: npm run player:recheck -- ${model} ${open.join(' ')}`);
     }
   }
   log(`${missing} games to play.${o.start || !missing ? '' : ' Add --start to play them.'}`);
