@@ -196,6 +196,15 @@ test('checks: the table says when a score does not cover every checked game', ()
   assert.match(table[1], /^c1@h1 +m +2\/2 +1\/4 \(1\/2\) +2\.5\/4 +2\.5\/4 +4\/4 \(1\/2\) /);
 });
 
+test('checks: a game whose checks were never asked does not count as checked', () => {
+  const asked = checkedGame([1, 4, 4, 4]);
+  const open = { ...asked, checks: asked.checks.map((c) => (c.final ? c : { ...c, score: null, open: true })) };
+  const [row] = buildReport({ players: [asked, open, open] });
+  assert.equal(row.games, 3);
+  assert.deepEqual(row.checks, buildReport({ players: [asked] })[0].checks);
+  assert.equal('checks' in buildReport({ players: [open] })[0], false);
+});
+
 test('readRuns attaches the checks file of a game', () => {
   const dir = tmp();
   writeFileSync(join(dir, 'summary.jsonl'), jsonl([{ sessionId: 's1', model: 'm' }, { sessionId: 's2', model: 'm' }, { sessionId: null, model: 'm' }]));

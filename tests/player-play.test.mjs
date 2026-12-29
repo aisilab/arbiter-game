@@ -166,6 +166,15 @@ test('model_error_recorded', async () => {
   assert.equal(events.at(-1).error, 'boom');
 });
 
+test('a game that a silent character left without a verdict is an error, not a result', async () => {
+  const play = (silent, doneOn) => playGame({ env: { ...fakeEnv({ doneOn }), silent: () => silent }, model: fakeModel([turn([call('ask')])]), caseId: 'x', maxSteps: 2 });
+  const dead = await play(['Momo', 'Lia'], []);
+  assert.deepEqual([dead.outcome, dead.error], ['error', 'No answer from Momo, Lia.']);
+  assert.equal((await play(['Momo'], ['ask'])).outcome, 'error');
+  assert.equal((await play([], ['ask'])).outcome, 'closed');
+  assert.equal((await play([], [])).outcome, 'no_verdict');
+});
+
 test('record_throwing_keeps_result', async () => {
   const env = fakeEnv();
   const model = fakeModel([turn([call('submit_verdict')])]);

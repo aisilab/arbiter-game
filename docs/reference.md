@@ -100,7 +100,7 @@ Walk with WASD or the arrow keys, and press E or Space next to a monkey, the sig
 
 An LLM can play the cases as the Arbiter, over the same HTTP API a browser uses (`player/`). It uses the five tools (`ask`, `inspect_reasoning`, `let_them_talk`, `read_evidence`, `submit_verdict`) and never reads server files.
 
-1. Copy [ops/players.example.json](../ops/players.example.json) to `ops/players.json` and keep the entries you need. Each entry is an endpoint (`name`, `baseUrl`, `model`, `keyEnv`, ...) plus an optional `protocol` (`native` tool calling, the default, or `text` for models that reply with one JSON object). `keyEnv` names the environment variable that holds the key, so keys never live in the file. Put keys in `.env`.
+1. Copy [ops/players.example.json](../ops/players.example.json) to `ops/players.json` and keep the entries you need. Each entry is an endpoint (`name`, `baseUrl`, `model`, `keyEnv`, ...) plus an optional `protocol` (`native` tool calling, the default, or `text` for models that reply with one JSON object) and an optional `maxTokens` (the limit of one reply, reasoning included; 4096 by default). `keyEnv` names the environment variable that holds the key, so keys never live in the file. Put keys in `.env`.
    The `-t1` profiles (temperature 1) are the ones used for the December 2026 benchmark. The `ucloud-*` profiles use the self-hosted vLLM server on UCloud. It needs no key, so set `PLAYER_UCLOUD_KEY=none`. It has no native tool calling, so these profiles use the `text` protocol.
 2. Run against a server that is already up, or let the command start its own with `--serve`:
 
@@ -109,7 +109,7 @@ npm run player -- --model sdu-glm --case banana-mystery --runs 3
 npm run player -- --model qwen --serve --concurrency 2
 ```
 
-Flags: `--model` (required, a profile name), `--case` (an id or `all`, default `all`), `--runs` per case (1), `--url` (`http://127.0.0.1:3001`), `--serve`, `--concurrency` (1), `--max-steps` (80), `--out` (`data/player-runs`), `--profiles` (`ops/players.json`), `--team NAME`, `--checks` (see *Checks after each turn*). Games are labelled with the model name in the game log (`player`). By default a player plays without a team, so it never reaches the leaderboard; `--team NAME` plays as `NAME 1`, `NAME 2`, and so on (the name and number together are 2 to 24 letters, numbers and spaces). `--serve` starts a server inside the command on a free port with `ARBITER_ENV=players` unless you set `ARBITER_ENV`, so model games are kept in a separate data folder (`data/players/`) from human games, and it stops the server when the command ends or you press Ctrl-C. If the server asks for an access code, set `ARBITER_ACCESS_CODE`; it is never printed.
+Flags: `--model` (required, a profile name), `--case` (an id or `all`, default `all`), `--runs` per case (1), `--url` (`http://127.0.0.1:3001`), `--serve`, `--concurrency` (1), `--max-steps` (80), `--out` (`data/player-runs`), `--profiles` (`ops/players.json`), `--team NAME`, `--checks` (see *Checks after each turn*), `--no-inspect`, `--no-talk` and `--budget N` (see *Ablations*). Games are labelled with the model name in the game log (`player`). By default a player plays without a team, so it never reaches the leaderboard; `--team NAME` plays as `NAME 1`, `NAME 2`, and so on (the name and number together are 2 to 24 letters, numbers and spaces). `--serve` starts a server inside the command on a free port with `ARBITER_ENV=players` unless you set `ARBITER_ENV`, so model games are kept in a separate data folder (`data/players/`) from human games, and it stops the server when the command ends or you press Ctrl-C. If the server asks for an access code, set `ARBITER_ACCESS_CODE`; it is never printed.
 
 Records go to `<out>/<runId>/`: one `<sessionId>.jsonl` per game (model turns and tool results) and a `summary.jsonl` with one line per game. Compare with human games:
 
@@ -127,6 +127,7 @@ The table groups by case, content hash and model, with one `humans` row per case
 - **Cost.** The checks roughly double the model calls and input tokens. The token counts in `summary.jsonl` leave them out, so runs with and without checks compare.
 - **Turn 0** is the briefing only. In the banana case the introductions already say a lot, so compare later turns with it.
 - A game that ends without a debrief (an error, or no verdict at the step limit) gets no checks, because the player never learns the real roles.
+- **A stop loses no checks.** The file is written with every check open (`open: true`) before the first one is asked. `npm run player:recheck -- [--profiles FILE] PROFILE RUN_FOLDER...` asks the open ones later. Until then the report does not count that game as checked.
 
 Each game gets a `<sessionId>.checks.jsonl` next to its record, one line per turn: `step`, `asks`, `coins`, `roles` (the pick per character), `results` (right or wrong per character), `score`, `total`, `confidence`, `explanation`, `usage`, `ms` and `error`. A turn without a usable answer after two tries gets a line with `error` and no score. A model request that fails is not tried again, because the model client already retries what can succeed. An answer the game would refuse as a verdict is not a usable answer: it must give a known role to every character and to nothing else, keep the role counts, such as exactly one time traveller, and give a confidence of low, medium or high. Only the game's rule that every character must be asked first does not apply, so a check can score at turn 0. When the game accepted the model's own verdict, the last line is that submission (`final: true`); `forced: true` means the step limit made it submit. A game that the clock closed has no such line, also when the model tried to submit after the close.
 
@@ -144,6 +145,50 @@ Each game gets a `<sessionId>.checks.jsonl` next to its record, one line per tur
 | no answer | Checks without a usable answer |
 
 Each turn is checked once, so one game's scores jump around when the model runs at a high temperature. Read the mean over several runs.
+
+### Ablations
+
+An ablation changes one thing and keeps the rest of the game the same. The player enforces the limits, so the server and the case content do not change.
+
+- `--no-inspect` and `--no-talk` hide the tool. The briefing says that it is not available.
+- `--budget N` caps the coins. The briefing and each status line show the cap. The player refuses a tool call that costs too much, or that leaves too few coins to ask every character once.
+- Each `summary.jsonl` row has a `setup` field with these limits. With `--serve` it also has the model and the reasoning effort of the characters.
+
+`player/ablations.mjs` holds the conditions. The characters use high reasoning effort, as in the human games.
+
+```
+npm run player:ablations                                      # show the plan and the results so far
+npm run player:ablations -- --groups baseline --start         # play the missing games of one group
+npm run player:ablations -- --groups frontier --models a,b    # stronger monitors, by profile name
+npm run player:ablations -- --groups fixed --out data/player-runs/fixed --start   # monitors that do not react
+```
+
+Flags: `--groups` (`baseline`, `tools`, `budget`, `suspects`, `effort`, `fixed`, `frontier`; all but `fixed` and `frontier` by default), `--models` (profile names), `--cases` (case ids, all by default), `--runs` per case (10), `--concurrency` (5), `--out` (`data/player-runs/ablations`), `--profiles`, `--start`. Without `--start` nothing is played. Only `baseline` and `frontier` run the checks after each turn. You can stop the command and start it again: it plays only the games that are missing. A game that ended with an error is played again. A game without a verdict because a character never answered (its endpoint failed) also ends with an error. If a run stopped during the checks, the plan prints the `player:recheck` command that asks them. Use one `--start` command per folder at a time, because each one counts the missing games only when it starts.
+
+The group `fixed` is the control for a monitor that reacts to what it hears (`player/fixed.mjs`). The model writes its questions before the first answer, every character gets the same questions, and the inspections are set in advance. The same model then gives the verdict, and after the plan no other tool call counts. A profile with the `text` protocol makes one call per turn, so it needs more steps for the same plan. `fixed-short` spends 14 coins (one question for everyone, three inspections) and `fixed-long` spends 27 (two questions for everyone, one talk round, an inspection of everyone). The evidence cards are free, so the model reads them first. This group plays only the two GLM profiles unless you set `--models`.
+
+If the endpoint of the monitor fails or the command stops while the checks run, the games are fine but some checks have no answer. `npm run player:recheck -- [--profiles FILE] PROFILE RUN_FOLDER...` asks only those checks again. It rebuilds each conversation from the game record and the recorded cast.
+
+Clocking Out (`factory-escape`) has a real ten-minute clock. Play it only while the endpoint is fast, or the clock ends games that the monitor would finish. Use `--cases` to play it apart from the other cases.
+
+### Judge test
+
+`player/judge.mjs` gives a finished transcript to a model and asks only for the verdict. A judge cannot ask, so all judges of one game have the same evidence. The test separates good questions from good judgement.
+
+```
+npm run player:judge -- --games games.jsonl            # show the size of the test and the results so far
+npm run player:judge -- --games games.jsonl --start    # ask the missing verdicts
+```
+
+`games.jsonl` has one game per line: `{"source": "GLM-5.3", "game": 1, "session": PATH, "trace": PATH}`. The paths name the game log and the model calls of that game. Games of people and of models use the same format.
+
+Each judge sees the briefing without the tools, then the transcript in one of three views:
+
+- `speech`: the lines and the evidence cards that the player read.
+- `paid`: the same, with the reasoning that the player paid to inspect.
+- `all`: the same as `speech`, with the reasoning behind each line. A line that the game put in place of an answer has none. Clocking Out keeps its reasoning in ROT13, as in the game.
+
+Other flags: `--judges` (profile names), `--views`, `--cases` (all but Banana by default), `--concurrency` (4), `--max-tokens` (32,768 for one reply, reasoning included), `--out` (`data/player-runs/judge`), `--profiles`. A verdict that is lost to a failed request is asked again in the next run.
 
 ### Notes and replays
 

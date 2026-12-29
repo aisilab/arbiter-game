@@ -33,11 +33,13 @@ export function createClient({ baseUrl, accessCode, team, fetch: fetchFn = globa
 
   const act = async (action, extra = {}) => {
     let last = { status: 0, data: null };
+    // A failed question is logged and moves the revision, so the try after it is stale. The failure is what the caller must see.
+    let lost = null;
     for (let tries = 0; tries < TRIES && !signal?.aborted; tries++) {
       const s = client.view?.session;
       last = await request('POST', `/api/${action}`, { sessionId: s?.id, revision: s?.revision, ...extra });
       if (last.status === 200) { client.view = last.data; return last; }
-      if (RETRY.has(last.status)) { if (tries < TRIES - 1) await sleep(1000 + Math.random() * 2000); continue; }
+      if (RETRY.has(last.status)) { lost = last; if (tries < TRIES - 1) await sleep(1000 + Math.random() * 2000); continue; }
       if (last.status === 409 && s) {
         const fresh = await get('/api/state');
         if (fresh.data) client.view = fresh.data;
@@ -47,7 +49,7 @@ export function createClient({ baseUrl, accessCode, team, fetch: fetchFn = globa
       }
       return last;
     }
-    return last;
+    return lost ?? last;
   };
 
   const open = async () => {

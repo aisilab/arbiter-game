@@ -101,6 +101,25 @@ test('stale_409_retried_once_refreshed', async () => {
   assert.equal(JSON.parse(posts[1].init.body).revision, 4);
 });
 
+test('a failure that also moves the revision is reported as the failure, not as a stale game', async () => {
+  const calls = [];
+  let revision = 3;
+  // The server logs the failed question, so the next try is stale: 502, 409, 502, 409, ...
+  const f = async (url, init) => {
+    calls.push(init.method);
+    const headers = { getSetCookie: () => [] };
+    if (init.method === 'GET') return { status: 200, headers, json: async () => ({ session: { id: 's1', revision } }) };
+    if (JSON.parse(init.body).revision !== revision) return { status: 409, headers, json: async () => ({ error: 'The case changed in another window.' }) };
+    revision++;
+    return { status: 502, headers, json: async () => ({ error: 'The model did not answer.' }) };
+  };
+  const c = createClient({ baseUrl: 'http://x', fetch: f, sleep: async () => {} });
+  c.view = { session: { id: 's1', revision } };
+  const res = await c.act('interview', { character: 'momo' });
+  assert.deepEqual([res.status, res.data.error], [502, 'The model did not answer.']);
+  assert.equal(calls.filter((m) => m === 'POST').length, 8);
+});
+
 test('open_throws_on_access_refused', async () => {
   const c = createClient({ baseUrl: 'http://x', accessCode: 'bad', fetch: fakeFetch([{ status: 401, body: { error: 'Wrong code.' } }]) });
   await assert.rejects(c.open(), { message: 'Access refused: Wrong code.' });

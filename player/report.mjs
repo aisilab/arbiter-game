@@ -126,7 +126,8 @@ export function buildReport({ players = [], humans = [] } = {}) {
   for (const g of humans) add(g, 'humans');
   const rows = [...groups.values()].map(({ caseId, contentHash, who, games }) => {
     const total = Math.max(...games.map((g) => num(g.total)));
-    const checked = games.filter((g) => g.checks?.length);
+    // A run that stopped during the checks leaves games with open checks. They say nothing about any turn yet.
+    const checked = games.filter((g) => g.checks?.length && !g.checks.some((c) => c.open));
     return {
       caseId,
       contentHash,

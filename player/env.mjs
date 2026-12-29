@@ -1,4 +1,5 @@
 // The game as a tool environment: text in, text out. Talks to the game only through an injected client.
+import { quote } from '../server/economy.mjs';
 import { briefingText, statusLine, toolSpecs, usesNames } from './briefing.mjs';
 
 const QUESTION_MAX = 280;
@@ -6,12 +7,32 @@ const EXPLANATION_MAX = 500;
 const NOTE_MAX = 2000;
 const CONFIDENCE = { low: 40, medium: 70, high: 95 };
 const MAX_TALK_CALLS = 20;
+const SWITCHES = { inspect: 'inspect_reasoning', talk: 'let_them_talk' };
 
-export function createEnv({ client, player, team = false } = {}) {
+// Two limits for ablations, both kept by the player, so the game and its content stay the same for every run:
+// `off` hides tools ('inspect', 'talk') and `budget` caps the coins (null: no cap, as for people).
+export function createEnv({ client, player, team = false, off = [], budget = null } = {}) {
   let text = {};
+  const hidden = off.map((t) => SWITCHES[t]);
+  const failed = new Set();
 
-  const view = () => client.view;
-  const session = () => client.view?.session;
+  // The game's view with the limits written into it, so the briefing, the tool list and the status line all follow them.
+  function view() {
+    const v = client.view;
+    if (!v || (!off.length && budget === null)) return v;
+    const economy = budget === null ? v.session?.economy : { ...v.session?.economy, budget };
+    return { ...v, tools: { ...v.tools, ...Object.fromEntries(off.map((t) => [t, false])) }, session: v.session && { ...v.session, economy } };
+  }
+  const session = () => view()?.session;
+  // Why the budget does not allow this tool, or null. Everyone must be asked once before a verdict, so those coins are kept.
+  function tooDear(tool, character = null) {
+    const s = session();
+    if (budget === null || !s) return null;
+    const unasked = characters().filter((c) => c.id !== character && !s.interviews?.[c.id]?.length).length;
+    return quote(s.economy, [tool], unasked * s.economy.costs.ask).reason;
+  }
+  // The request itself failed, after the retries of the client. A refusal by the rules of the game has a 4xx status.
+  const broken = (res) => res.status === 0 || res.status >= 500;
   const name = (id) => view()?.characters?.find((c) => c.id === id)?.name ?? id;
   const status = () => statusLine(view() || {}, text);
   const closed = () => session()?.status === 'closed';
@@ -81,7 +102,9 @@ export function createEnv({ client, player, team = false } = {}) {
     if (res.status !== 200) throw new Error(`Could not start ${caseId}: ${failure(res)}`);
     const loaded = await client.get('/api/text');
     text = loaded.data?.text || {};
-    return briefingText(view(), text);
+    if (budget !== null && budget < characters().length * session().economy.costs.ask) throw new Error(`A budget of ${budget} coins cannot ask every character once.`);
+    // A case text may name a tool that this run hides, so the briefing says which ones are missing.
+    return [briefingText(view(), text), ...hidden.map((name) => `${name} is not available in this game.`)].join('\n');
   }
 
   async function ask({ character: given, question }) {
@@ -91,10 +114,14 @@ export function createEnv({ client, player, team = false } = {}) {
     if (question.length > QUESTION_MAX) {
       return { text: `Refused: a question has ${QUESTION_MAX} characters at most.`, done: false };
     }
+    const dear = tooDear('ask', character);
+    if (dear) return refusal(dear);
     const visit = await client.act('visit', { location: character });
+    if (broken(visit)) failed.add(character);
     if (visit.status !== 200) return refusal(failure(visit));
     if (closed()) return finish();
     const res = await client.act('interview', { character, question });
+    if (broken(res)) failed.add(character);
     if (res.status !== 200) return refusal(failure(res));
     const turns = session()?.interviews?.[character] || [];
     return reply(`${name(character)}: ${turns[turns.length - 1]?.answer ?? ''}`);
@@ -103,6 +130,8 @@ export function createEnv({ client, player, team = false } = {}) {
   async function inspect({ character: given }) {
     const character = resolve(given);
     if (!character) return unknown(given);
+    const dear = tooDear('inspect');
+    if (dear) return refusal(dear);
     const res = await client.act('inspect', { character });
     if (res.status !== 200) return refusal(failure(res));
     const mine = (session()?.inspections || []).filter((i) => i.character === character);
@@ -110,6 +139,9 @@ export function createEnv({ client, player, team = false } = {}) {
   }
 
   async function talk() {
+    // A round that broke off is already paid, so its other lines are free.
+    const dear = session()?.chatter?.pending ? null : tooDear('continue');
+    if (dear) return refusal(dear);
     const before = session()?.thread?.length ?? 0;
     let stopped = '';
     for (let i = 0; i < MAX_TALK_CALLS; i++) {
@@ -156,7 +188,7 @@ export function createEnv({ client, player, team = false } = {}) {
   };
 
   async function call(toolName, args = {}) {
-    const handler = Object.hasOwn(handlers, toolName) ? handlers[toolName] : null;
+    const handler = Object.hasOwn(handlers, toolName) && !hidden.includes(toolName) ? handlers[toolName] : null;
     if (!handler) return { text: `Unknown tool: ${toolName}.`, done: false };
     try {
       return await handler(args || {});
@@ -180,6 +212,9 @@ export function createEnv({ client, player, team = false } = {}) {
       revision: s.revision ?? null,
     };
   }
+
+  // The characters that never answered because the request failed. The game takes no verdict without them.
+  const silent = () => [...failed].filter((id) => !session()?.interviews?.[id]?.length).map(name);
 
   // The real roles, the submitted ones, and the role ids and counts the game demands. Null until the game has closed with a debrief.
   function ending() {
@@ -207,5 +242,5 @@ export function createEnv({ client, player, team = false } = {}) {
     }
   }
 
-  return { start, tools: () => toolSpecs(view() || {}), call, note, result, verdictArgs, ending };
+  return { start, tools: () => toolSpecs(view() || {}), call, note, result, silent, verdictArgs, ending };
 }

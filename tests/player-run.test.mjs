@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -392,7 +392,10 @@ test('checks: a checks file that cannot be written is logged and never stops the
       return { ...game, chat: async (req) => {
         if (!JSON.stringify(req.messages).includes(QUESTION)) return game.chat(req);
         const dir = join(out, readdirSync(out)[0]);
-        for (const row of lines(join(dir, 'summary.jsonl'))) mkdirSync(join(dir, `${row.sessionId}.checks.jsonl`), { recursive: true });
+        for (const row of lines(join(dir, 'summary.jsonl'))) {
+          rmSync(join(dir, `${row.sessionId}.checks.jsonl`), { recursive: true, force: true });
+          mkdirSync(join(dir, `${row.sessionId}.checks.jsonl`));
+        }
         return { toolCalls: [], usage: {} };
       } };
     };

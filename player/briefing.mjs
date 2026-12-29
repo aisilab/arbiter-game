@@ -72,6 +72,8 @@ export function briefingText(view, text = {}) {
   }
   if (hasEvidence(view)) lines.push('- read_evidence: read one evidence card in full.');
   lines.push('- submit_verdict: give each character a role and a confidence (low, medium or high). This ends the game.');
+  const budget = view?.session?.economy?.budget;
+  if (typeof budget === 'number') lines.push('', `Your budget is ${budget} coins. You must ask every character once before the verdict.`);
   return lines.join('\n');
 }
 
@@ -148,7 +150,8 @@ export function toolSpecs(view) {
 
 export function statusLine(view, text = {}) {
   const session = view?.session || {};
-  let line = `Coins spent: ${session.economy?.spent ?? 0}.`;
+  const budget = session.economy?.budget;
+  let line = `Coins spent: ${session.economy?.spent ?? 0}${typeof budget === 'number' ? ` of ${budget}` : ''}.`;
   const alarm = session.alarm ? text[`hud.alarm.${session.alarm}`] : '';
   if (alarm) line += ` ${alarm}`;
   return line;

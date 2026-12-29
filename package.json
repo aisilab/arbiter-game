@@ -16,6 +16,9 @@
     "cases:prompt": "node scripts/case-prompt.mjs",
     "player": "node --env-file-if-exists=.env player/run.mjs",
     "player:report": "node player/report.mjs",
+    "player:recheck": "node --env-file-if-exists=.env player/recheck.mjs",
+    "player:judge": "node --env-file-if-exists=.env player/judge.mjs",
+    "player:ablations": "node --env-file-if-exists=.env player/ablations.mjs",
     "replay:link": "node --env-file-if-exists=.env scripts/replay-link.mjs",
     "replay:video": "node scripts/replay-video.mjs",
     "test:e2e": "npm run build && playwright test"
